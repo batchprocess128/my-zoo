@@ -1,0 +1,298 @@
+import { expect, test } from 'vitest'
+import { saveSlot } from '../src/systems/save'
+
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+function memory() {
+  const items = new Map<string,string>()
+  return () => ({
+    getItem: (k:string) => items.get(k) ?? null,
+    setItem: (k:string, v:string) => { items.set(k,v) }
+  })
+}
+test('fresh sessions can resume without mixing games', () => {
+  const db = memory()
+  const slot = (game:string) => saveSlot(game, isNumber, db)
+  expect(slot('one').read()).toBeUndefined()
+  expect(slot('one').write(3)).toBe(true)
+  expect(slot('two').write(7)).toBe(true)
+  expect(slot('one').read()).toBe(3)
+  expect(slot('two').read()).toBe(7)
+})
+test('ignores malformed and incompatible saves', () => {
+  const db = memory()
+  for (const value of ['{', '"wrong shape"', 'null']) {
+    db().setItem('game-studio:one:v1', value)
+    expect(saveSlot('one', isNumber, db).read()).toBeUndefined()
+  }
+})
+test('blocked storage is reported without crashing', () => {
+  const slot = saveSlot('one', isNumber, () => { throw Error('blocked') })
+  expect(slot.read()).toBeUndefined()
+  expect(slot.write(1)).toBe(false)
+})
+
+import { fresh, valid, place, work, appetite, spots, type Animal } from '../src/zoo'
+const sketch = ():Animal => ({name:'Saltwater crocodile', art:'data:image/png;base64,YQ==', fed:1000})
+test('pencils are spent only when a drawing moves into a built home with space',()=>{
+  const z=fresh()
+  expect(place(z,1,sketch())).toBe(false)
+  expect(z.pencil).toBe(0)
+  for(let i=0;i<z.pens.length;i++){
+    z.pens[i].kind='Lagoon'
+    expect(place(z,i,sketch())).toBe(true)
+    expect(place(z,i,sketch())).toBe(true)
+    expect(place(z,i,sketch())).toBe(true)
+    expect(place(z,i,sketch())).toBe(false)
+  }
+  expect(z.pens).toHaveLength(18)
+  expect(z.pencil).toBe(54)
+  expect(z.pencil).toBe(spots.length)
+  expect(valid(JSON.parse(JSON.stringify(z)))).toBe(true)
+  expect(valid({...z,pencil:0})).toBe(false)
+})
+test('only the keeper in a hungry animal’s home feeds it',()=>{
+  const z=fresh(),a=sketch()
+  place(z,0,a)
+  expect(work(z,181000)).toEqual([])
+  z.pens[0].keeper=true
+  expect(work(z,181000)).toEqual([0])
+  expect(appetite(a,181000)).toBe(100)
+  expect(work(z,182000)).toEqual([])
+  expect(z.meals).toBe(1)
+})
+
+import { habitats, upgrade } from '../src/zoo'
+import { zooSaves } from '../src/systems/save'
+test('four-plot saves keep art, keepers, drafts and counts without changing the original',()=>{
+  const zoo=fresh()
+  place(zoo,0,sketch())
+  zoo.pens[0].keeper=true
+  const old={...zoo,meals:12,pens:zoo.pens.slice(0,4).map((p,i)=>i===2?{...p,kind:'Dunes'}:p),
+    draft:{...sketch(),guide:false}}
+  const before=JSON.stringify(old)
+  const next=upgrade(old)!
+  expect(next.pens).toHaveLength(18)
+  expect(new Set(habitats).size).toBe(13)
+  expect(next.pens[2].kind).toBe('Desert')
+  expect(next.pens[0]).toEqual(old.pens[0])
+  expect(next.draft?.art).toBe(old.draft.art)
+  expect(next.meals).toBe(12)
+  next.pens[0].animals[0].fed++
+  expect(JSON.stringify(old)).toBe(before)
+  expect(upgrade({...old,pencil:4})).toBeUndefined()
+  expect(upgrade({...old,pens:[...old.pens,null]})).toBeUndefined()
+  expect(upgrade({...old,draft:{...old.draft,art:'bad'}})).toBeUndefined()
+})
+test('older four-home games can resume with more than eight drawings',()=>{
+  const z=fresh()
+  z.pens.length=4
+  z.pens.forEach((p,i)=>{p.kind='Meadow';place(z,i,sketch());place(z,i,sketch())})
+  const next=upgrade(z)!
+  for(let i=4;i<10;i++){
+    next.pens[i].kind=habitats[i]
+    expect(place(next,i,sketch())).toBe(true)
+    expect(place(next,i,sketch())).toBe(true)
+  }
+  expect(next.pencil).toBe(20)
+  expect(upgrade(next)).toEqual(next)
+})
+test('four recoverable milestones coexist with current and original games',()=>{
+  const db=memory(),storage=()=>({...db(),removeItem:()=>{}})
+  const slot=zooSaves(storage)
+  const z=fresh(),original=JSON.stringify({...z,pens:z.pens.slice(0,4)})
+  db().setItem('game-studio:draw-zoo:v1',original)
+  expect(slot.legacy()).toEqual(z)
+  for(let i=0;i<6;i++){z.meals=i;expect(slot.checkpoint(z)).toBe(true)}
+  z.meals++
+  expect(slot.save(z)).toBe(true)
+  const resumed=zooSaves(storage)
+  expect(resumed.current()?.meals).toBe(6)
+  expect(resumed.history().map(r=>r.zoo.meals)).toEqual([5,4,3,2])
+  expect(db().getItem('game-studio:draw-zoo:v1')).toBe(original)
+})
+test('blocked autosaves are reported and the last good save survives a quota error',()=>{
+  const db=memory()
+  let full=false
+  const slot=zooSaves(()=>({...db(),removeItem:()=>{},setItem:(k,v)=>{
+    if(full)throw Error('storage full')
+    db().setItem(k,v)
+  }}))
+  const z=fresh()
+  expect(slot.save(z)).toBe(true)
+  full=true;z.meals=1
+  expect(slot.save(z)).toBe(false)
+  expect(slot.checkpoint(z)).toBe(false)
+  expect(slot.current()?.meals).toBe(0)
+})
+
+import {templates} from '../src/zoo'
+import {tracing} from '../src/art'
+test('each guide is distinct, resumes with a draft and accepts old guide-only saves',()=>{
+  expect(new Set(templates.map(tracing)).size).toBe(31)
+  for(const template of templates){
+    const draft={art:sketch().art,name:'New friend',guide:true,template}
+    expect(upgrade({...fresh(),draft})?.draft).toEqual(draft)
+    expect(upgrade({...fresh(),draft:{...draft,template:'unknown'}})).toBeUndefined()
+  }
+  const older={name:'First sketch',guide:true,art:sketch().art}
+  expect(upgrade({...fresh(),draft:older})?.draft).toMatchObject(older)
+})
+test('old zoo with eight residents can build all three new habitats',()=>{
+  const old=fresh()
+  old.pens.length=4
+  old.pens.forEach((p,i)=>{p.kind='Lagoon';place(old,i,sketch());place(old,i,sketch())})
+  const expanded=upgrade(old)!
+  expanded.pens[4].kind='Prairie'
+  expanded.pens[5].kind='Taiga'
+  expanded.pens[6].kind='Tundra'
+  expect(upgrade(expanded)?.pens.slice(0,4)).toEqual(old.pens)
+  expect(expanded.pencil).toBe(8)
+})
+
+import {sizeOf} from '../src/zoo'
+test('old sizes default to 100 and saved sizes and local audio are validated',()=>{
+  const z=fresh(),a=sketch()
+  place(z,0,a)
+  expect(sizeOf(a)).toBe(100)
+  a.voice='data:audio/webm;base64,YQ=='
+  for(const size of [15,25,100,125]){
+    a.size=size
+    expect(upgrade(JSON.parse(JSON.stringify(z)))?.pens[0].animals[0]).toEqual(a)
+  }
+  for(const size of [0,14,126,25.5,NaN]){a.size=size;expect(valid(z)).toBe(false)}
+  a.size=100
+  for(const voice of ['https://example.invalid/clip','data:text/html;base64,YQ==','data:audio/webm;base64,'+'A'.repeat(200001)]){
+    a.voice=voice;expect(valid(z)).toBe(false)
+  }
+})
+test('history shares media while individual sizes, recordings and drafts restore independently',()=>{
+  const db=memory(),slot=zooSaves(db),z=fresh(),a=sketch()
+  place(z,0,a);place(z,0,sketch())
+  z.draft={name:'In progress',art:a.art,guide:false}
+  const sound='data:audio/mp4;base64,YWJj'
+  a.voice=sound
+  for(const size of [15,30,60,125]){a.size=size;expect(slot.checkpoint(z)).toBe(true)}
+  const snapshot=db().getItem('game-studio:draw-zoo:v8')!
+  expect(snapshot.split(sound)).toHaveLength(2)
+  expect(snapshot.split(a.art)).toHaveLength(2)
+  delete a.voice;expect(slot.save(z)).toBe(true)
+  const next=zooSaves(db)
+  expect(next.current()?.pens[0].animals[0].voice).toBeUndefined()
+  expect(next.history().map(r=>r.zoo.pens[0].animals[0].size)).toEqual([125,60,30,15])
+  const recovered=next.history()[2].zoo
+  expect(recovered.pens[0].animals[0].voice).toBe(sound)
+  expect(recovered.pens[0].animals[1].voice).toBeUndefined()
+  expect(recovered.draft).toEqual(z.draft)
+})
+
+test('a full ten-home file and its browser checkpoints expand without losing any media',()=>{
+  const z=fresh(),db=memory(),slot=zooSaves(db)
+  z.pens.length=10
+  z.pens.forEach((p,i)=>{
+    p.kind=habitats[i];p.keeper=true
+    for(const size of [25,125])place(z,i,{...sketch(),size,voice:'data:audio/mp4;base64,YQ=='})
+  })
+  const media=[sketch().art,z.pens[0].animals[0].voice]
+  const states=JSON.stringify({latest:z,records:[{time:123,zoo:{...z,meals:5}}]},
+    (key,value)=>key==='art'||key==='voice'?media.indexOf(value):value)
+  const oldKey='game-studio:draw-zoo:v4',packed=JSON.stringify({media,states})
+  db().setItem(oldKey,packed)
+  const next=slot.legacy()!
+  expect(next).toEqual(upgrade(JSON.parse(JSON.stringify(z))))
+  expect(next.pens.slice(0,10)).toEqual(z.pens)
+  expect(next.pens.slice(10)).toEqual(fresh().pens.slice(10))
+  expect(slot.save(next)).toBe(true)
+  expect(slot.history()).toEqual([{time:123,zoo:{...next,meals:5}}])
+  expect(place(next,9,sketch())).toBe(true)
+  expect(place(next,9,sketch())).toBe(false)
+  expect(next.pencil).toBe(21)
+  expect(work(next,181000)).toHaveLength(10)
+  expect(next.meals).toBe(21)
+  expect(slot.checkpoint(next)).toBe(true)
+  expect(slot.current()).toEqual(next)
+  expect(db().getItem(oldKey)).toBe(packed)
+})
+
+import {animalBox,onGround,outing,routes,nameLimit} from '../src/zoo'
+test('each walk joins the last, stays inside the fence and changes style',()=>{
+  let seed=17
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  let walk=outing({x:.5,y:.5},undefined,[],random)
+  const seen=new Set<string>()
+  for(let n=0;n<160;n++){
+    const next=outing(walk.to,walk.kind,[],random)
+    expect(next.kind).not.toBe(walk.kind)
+    expect(next.points[0]).toEqual(walk.to)
+    expect(next.points.at(-1)!.x).toBeCloseTo(next.to.x)
+    expect(next.points.at(-1)!.y).toBeCloseTo(next.to.y)
+    expect(next.points.every(p=>p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1)).toBe(true)
+    seen.add(next.kind)
+    walk=next
+  }
+  expect(seen).toEqual(new Set(routes))
+})
+test('the entire drawing clears the rails for all sizes and all corners of the walking area',()=>{
+  for(let size=15;size<=125;size+=5)for(const aspect of [.1,.6,1,1.1,1.4,3,10]){
+    const side=animalBox*size/100
+    const w=side*Math.min(1,aspect),h=side*Math.min(1,1/aspect)
+    for(const u of [0,1])for(const v of [0,1]){
+      const {x,y}=onGround(size,aspect,{x:u,y:v})
+      const edge=Math.abs(x)+w/2
+      expect((edge<=139&&y<=55&&y-h>=-89)||(edge<=114&&y<=60&&y-h>=-100)).toBe(true)
+    }
+  }
+})
+test('long names survive a draft, placement, a rename, and checkpoint recovery',()=>{
+  const z=fresh(),db=memory(),slot=zooSaves(db)
+  const name='Long'.repeat(20)
+  expect(name).toHaveLength(nameLimit)
+  z.draft={art:sketch().art,guide:false,name}
+  expect(upgrade(z)?.draft?.name).toBe(name)
+  const resident={...sketch(),name}
+  place(z,0,resident)
+  expect(slot.checkpoint(z)).toBe(true)
+  const packed=db().getItem('game-studio:draw-zoo:v8')!
+  db().setItem('game-studio:draw-zoo:v6',packed)
+  expect(slot.legacy()?.pens[0].animals[0].name).toBe(name)
+  resident.name='New '.repeat(19)+'name'
+  expect(slot.save(z)).toBe(true)
+  expect(slot.current()?.pens[0].animals[0].name).toBe(resident.name)
+  expect(slot.history()[0].zoo.pens[0].animals[0].name).toBe(name)
+  resident.name+='!'
+  expect(upgrade(z)).toBeUndefined()
+})
+
+import {daylight,guideGroups} from '../src/zoo'
+test('daylight returns to sunrise and the dial skips to the next scene',()=>{
+  const times=[360,720,1080,1320,1800]
+  expect(times.map(m=>daylight(m).phase)).toEqual(['Sunrise','Noon','Sunset','Night','Sunrise'])
+  expect(times.map(m=>daylight(m).next)).toEqual([720,1080,1320,360,720])
+  expect(daylight(0).time).toBe('12:00 AM')
+  expect(daylight(720).time).toBe('12:00 PM')
+  expect(daylight(1439).time).toBe('11:59 PM')
+  for(let m=0;m<1440;m++){
+    for(const k of ['night','dawn','dusk','noon'] as const){
+      expect(Math.abs(daylight(m)[k]-daylight(m+1)[k])).toBeLessThan(.01)
+    }
+  }
+})
+test('earlier zoo and new overnight drafts restore separately',()=>{
+  const db=memory(),slot=zooSaves(db)
+  const earlier=fresh()
+  place(earlier,0,sketch())
+  const old={...earlier,pens:earlier.pens.map(p=>({...p,animals:p.animals.map(a=>({...a,art:0}))}))}
+  db().setItem('game-studio:draw-zoo:v7',JSON.stringify({states:JSON.stringify({latest:old,records:[]}),media:[sketch().art]}))
+  const z=slot.legacy()!
+  expect(z).toEqual(earlier)
+  expect(z.minutes).toBeUndefined()
+  z.minutes=1320
+  z.draft={name:'Moonlight',art:sketch().art,template:'Cloud dragon',guide:true}
+  expect(slot.checkpoint(z)).toBe(true)
+  expect(slot.current()).toEqual(z)
+  expect(slot.history()[0].zoo).toEqual(z)
+  expect(slot.legacy()).toEqual(earlier)
+  for(const minutes of [-1,1440,4.5,'night'])expect(upgrade({...z,minutes})).toBeUndefined()
+  expect(guideGroups.Classics).toHaveLength(8)
+  expect(guideGroups.Fantasy).toHaveLength(3)
+  expect(new Set(templates).size).toBe(31)
+})

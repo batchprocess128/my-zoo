@@ -1,0 +1,13 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env*
+.DS_Store
+*.log
+# Personal zoo exports and offline copies
+My-Zoo*.json
+My-Zoo*.html
+*.webm
+*.m4a
+*.ogg

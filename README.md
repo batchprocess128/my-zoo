@@ -1,0 +1,48 @@
+# My Zoo
+
+Find the sparkling pencil, draw a creature, and watch it walk around its new home. A saltwater crocodile can live beside a cloud dragon. You decide what they look like and how they sound.
+
+**[Download My-Zoo.html](https://github.com/batchprocess128/my-zoo/releases/latest/download/My-Zoo.html)** · [Browse the drawing guides](docs/guides.png) · [Contribute](CONTRIBUTING.md)
+
+Open the downloaded file in a modern browser. It runs offline without an account or a server.
+
+## Your first animal
+
+1. Tap the pencil. Pick a tracing guide or choose **Free draw**. Only your own marks become the animal.
+2. Give it a name and pick a home. The first lagoon is ready. Tap **+ Build** to try a different habitat.
+3. Tap the enclosure to feed your animal or hire a keeper. Rub its picture to pet it. Open **Name, size & voice** to resize it or record a sound.
+4. Find another pencil. Each of the 18 exhibits can house three animals. Use the Homes tabs to move around the zoo.
+
+A day lasts four minutes. Tap the clock to jump to noon, sunset, night or sunrise.
+
+<details>
+<summary>See all 31 guides, from crocodile to cloud dragon</summary>
+
+![The 31 animal outlines available in the drawing studio](docs/guides.png)
+
+</details>
+
+## Keep your zoo
+
+Autosaves and checkpoints stay in your browser when local storage is available. Changing browsers, moving the HTML file or clearing site data can make a save unavailable. Use **Save and load → Save a file** before updating, then **Load a file** in the new copy.
+
+Recording is optional and requires microphone permission. Some browsers restrict recording from a local file. The game works without a microphone. Exported saves can contain drawings, names and voices. Keep them private.
+
+## Run from source
+
+Use Node.js 24 and npm.
+
+```sh
+git clone https://github.com/batchprocess128/my-zoo.git
+cd my-zoo
+npm ci
+npm run dev
+```
+
+Open [the local game](http://127.0.0.1:5188). Stop the preview with Ctrl+C. Run `npm run package` to build your own standalone `dist/My-Zoo.html`.
+
+## Help build the game
+
+[Contributions are welcome](CONTRIBUTING.md). A useful first contribution could be a clearer drawing guide, a keyboard shortcut or a test for a tricky save. For ideas and bug reports, [open an issue](https://github.com/batchprocess128/my-zoo/issues).
+
+The code and original game artwork are available under the [MIT License](LICENSE).

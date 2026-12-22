@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>My Zoo · Game Studio</title>
+  <link href="/src/style.css" rel="stylesheet">
+</head>
+<body>
+<main>
+<header>
+  <h1><span id="logo"></span>My Zoo</h1>
+  <div id="stats"></div>
+  <button id="save" class="circle" aria-label="Save and load" title="Save and load"></button>
+  <button id="help" class="circle" aria-label="How to play" title="How to play">?</button>
+</header>
+<nav id="zones" aria-label="Enclosures"></nav>
+<section id="world" aria-label="Zoo map">
+  <canvas aria-hidden="true" id="terrain"></canvas>
+  <div id="objects"></div>
+  <div id="toast" role="status" hidden></div>
+</section>
+<footer><span id="taskIcon"></span><div id="task" aria-live="polite"></div><button id="action"></button></footer>
+</main>
+<dialog id="panel" aria-labelledby="title">
+  <div class="bar"><h2 id="title"></h2><button class="circle" id="close" aria-label="Back to map">×</button></div>
+  <div id="contents"></div>
+</dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
