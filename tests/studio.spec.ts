@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-test('a drawing becomes an animal, eats, gets a keeper and survives a reload', async ({page},info) => {
+test('a drawing becomes an animal, eats, gets a keeper and survives a reload', async ({page,hasTouch}) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
@@ -8,7 +8,7 @@ test('a drawing becomes an animal, eats, gets a keeper and survives a reload', a
   await page.locator('#pencil').click()
   const pad=page.locator('#pad')
   await expect(page.locator('#ready')).toBeDisabled()
-  if(info.project.name==='tablet')await pad.tap()
+  if(hasTouch)await pad.tap()
   else {
     const box=(await pad.boundingBox())!
     await page.mouse.move(box.x+50,box.y+50);await page.mouse.down()
@@ -37,8 +37,8 @@ test('a drawing becomes an animal, eats, gets a keeper and survives a reload', a
   expect(errors).toEqual([])
 })
 
-test('the name and placement button stay in view on short screens',async({page},info)=>{
-  const sizes=info.project.name==='tablet' ? [[375,667],[844,390]] : [[1280,720],[320,568]]
+test('the name and placement button stay in view on short screens',async({page,hasTouch})=>{
+  const sizes=hasTouch ? [[375,667],[844,390]] : [[1280,720],[320,568]]
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height})
     await page.goto('/')
@@ -47,7 +47,7 @@ test('the name and placement button stay in view on short screens',async({page},
     await expect(ready).toBeInViewport({ratio:1})
     await expect(page.locator('#name')).toBeInViewport({ratio:1})
     const pad=page.locator('#pad')
-    if(info.project.name==='tablet')await pad.tap()
+    if(hasTouch)await pad.tap()
     else await pad.click()
     await expect(ready).toBeEnabled()
     await page.locator('[aria-label="Maroon"]').click()
@@ -110,7 +110,7 @@ test('choose a template, resume a drawing and build in the tundra',async({page})
   await expect(page.getByRole('button',{name:'Tundra 5'})).toBeVisible()
 })
 
-test('mix colors, resize, record a synthetic tone and restore the sound',async({page})=>{
+test('mix colors, resize, record a synthetic tone and restore the sound',async({page,browserName})=>{
   // Create a synthetic audio stream entirely inside the test browser.
   await page.addInitScript(()=>{
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
@@ -137,8 +137,8 @@ test('mix colors, resize, record a synthetic tone and restore the sound',async({
   await edit()
   await page.locator('#animalSize').fill('25')
   await expect(page.locator('#percent')).toHaveText('25%')
-  // Real Safari can record, but its test build on Linux cannot.
-  test.skip(await page.evaluate(()=>typeof MediaRecorder==='undefined'),'This test browser cannot record sound.')
+  // Real Safari can record, but its test build on Linux cannot. Any other browser must.
+  test.skip(browserName==='webkit'&&await page.evaluate(()=>typeof MediaRecorder==='undefined'),'This WebKit build cannot record sound.')
   await page.locator('#record').click()
   await expect(page.locator('#record')).toContainText('Stop')
   await expect(page.locator('#keep')).toBeVisible({timeout:10000})
@@ -158,7 +158,7 @@ test('mix colors, resize, record a synthetic tone and restore the sound',async({
   await expect(page.locator('#listen')).toBeDisabled()
 })
 
-test('animals stay at the chosen size, greet once per visit and react to petting and feeding',async({page},info)=>{
+test('animals stay at the chosen size, greet once per visit and react to petting and feeding',async({page,hasTouch})=>{
   await page.addInitScript(()=>{
     const a={name:'Tiny',size:25,art:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P8//8/AwAI/AL+kd0LmAAAAABJRU5ErkJggg==',fed:Date.now(),voice:'data:audio/webm;base64,YQ=='}
     const pens=Array.from({length:10},(_,i)=>({kind:i===0?'Meadow':null,keeper:false,animals:i===0?[a]:[]}))
@@ -178,7 +178,7 @@ test('animals stay at the chosen size, greet once per visit and react to petting
   await expect(pic).toHaveCSS('animation-name','none')
   await expect(pic).toHaveCSS('transform','matrix(0.25, 0, 0, 0.25, 0, 0)')
   const calls=(n:number)=>expect(page.locator('body')).toHaveAttribute('data-calls',String(n))
-  if(info.project.name==='desktop'){
+  if(!hasTouch){
     const box=(await home.boundingBox())!
     await page.mouse.move(box.x-5,box.y+box.height/2)
     await calls(1)
@@ -196,7 +196,7 @@ test('animals stay at the chosen size, greet once per visit and react to petting
   }
   await calls(2)
   const pet=page.locator('.pet')
-  if(info.project.name==='tablet')await pet.tap()
+  if(hasTouch)await pet.tap()
   else await pet.click()
   await expect(page.locator('#petNote')).toContainText('Tiny')
   await calls(3)
@@ -236,6 +236,8 @@ test('give a pair a third companion and care for all three after reloading',asyn
 })
 
 test('a resident walks inside the fence, keeps its scale and can be renamed',async({page})=>{
+  // Take the same long walks every time. The model tests cover random ones.
+  await page.addInitScript(()=>{Math.random=()=>.1})
   await page.goto('/')
   await page.locator('#pencil').click()
   const name='A'.repeat(80)
@@ -262,8 +264,7 @@ test('a resident walks inside the fence, keeps its scale and can be renamed',asy
     animation.play()
     return [(Math.max(...xs)-Math.min(...xs))/frame.width,(Math.max(...ys)-Math.min(...ys))/frame.height]
   })
-  // Walks are random. The shortest one crosses about 4% of the enclosure.
-  expect(Math.max(...travel)).toBeGreaterThan(.03)
+  expect(travel[0]).toBeGreaterThan(.1)
   await home.click()
   await page.locator('.editAnimal').click()
   await expect(page.locator('#rename')).toHaveValue(name)

@@ -28,7 +28,7 @@ async function openVoiceBox(page:Page){
   await page.locator('.editAnimal').click()
 }
 // Replace the microphone with a quiet tone and remember every track it hands out.
-async function fakeMicrophone(page:Page){
+async function fakeMicrophone(page:Page,browserName:string){
   await page.addInitScript(()=>{
     const mic={answer:'allow',asked:0,tracks:[] as MediaStreamTrack[],allow:()=>{}}
     ;(window as any).mic=mic
@@ -44,7 +44,8 @@ async function fakeMicrophone(page:Page){
     }})
   })
   await page.goto('/')
-  test.skip(await page.evaluate(()=>typeof MediaRecorder==='undefined'),'This test browser cannot record sound.')
+  // Real Safari can record, but its test build on Linux cannot. Any other browser must.
+  test.skip(browserName==='webkit'&&await page.evaluate(()=>typeof MediaRecorder==='undefined'),'This WebKit build cannot record sound.')
 }
 const microphone=(page:Page)=>page.evaluate(()=>{
   const {asked,tracks}=(window as any).mic
@@ -52,8 +53,8 @@ const microphone=(page:Page)=>page.evaluate(()=>{
 })
 const answer=(page:Page,reply:'allow'|'deny'|'wait')=>page.evaluate(r=>{(window as any).mic.answer=r},reply)
 
-test('the microphone waits for Record and turns off when a child cancels, looks away or leaves',async({page})=>{
-  await fakeMicrophone(page)
+test('the microphone waits for Record and turns off when a child cancels, looks away or leaves',async({page,browserName})=>{
+  await fakeMicrophone(page,browserName)
   await draw(page)
   await openVoiceBox(page)
   const record=page.locator('#record'),status=page.locator('#micStatus')
@@ -92,8 +93,8 @@ test('the microphone waits for Record and turns off when a child cancels, looks 
   expect(await stored(page)).not.toContain('data:audio')
 })
 
-test('a recording stays out of the zoo until a child keeps it',async({page})=>{
-  await fakeMicrophone(page)
+test('a recording stays out of the zoo until a child keeps it',async({page,browserName})=>{
+  await fakeMicrophone(page,browserName)
   await draw(page)
   await openVoiceBox(page)
   const record=page.locator('#record'),status=page.locator('#micStatus'),keep=page.locator('#keep')
@@ -113,6 +114,8 @@ test('a recording stays out of the zoo until a child keeps it',async({page})=>{
   expect(await stored(page)).not.toContain('data:audio')
   await page.locator('#discard').click()
   await expect(status).toHaveText('Recording discarded.')
+  await expect(keep).toBeHidden()
+  await expect(page.locator('#listen')).toBeDisabled()
   await page.locator('#done').click()
   expect(await stored(page)).not.toContain('data:audio')
   await page.locator('.editAnimal').click()
@@ -125,7 +128,10 @@ test('a recording stays out of the zoo until a child keeps it',async({page})=>{
 test('a file that is not a zoo is refused and leaves the current zoo alone',async({page})=>{
   await page.goto('/')
   await draw(page)
+  const residents=()=>page.locator('.animal img').evaluateAll(all=>(all as HTMLImageElement[]).map(({alt,src})=>({alt,src})))
   await expect(page.locator('.animal')).toHaveCount(1)
+  const before=await residents()
+  expect(before).toEqual([{alt:'Saltwater crocodile',src:expect.stringContaining('data:image/png;base64,')}])
   // The picture says it is 12,000 pixels wide and tall. Unpacked, it could overwhelm a tablet.
   const huge='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAALuAAAC7gAQAAAAA='
   const refused:Record<string,string>={
@@ -139,9 +145,11 @@ test('a file that is not a zoo is refused and leaves the current zoo alone',asyn
     await expect(page.locator('#error'),what).toHaveText('Choose a zoo file you saved in this game.')
     await expect(page.locator('#accept'),what).toHaveCount(0)
     await page.locator('#close').click()
+    expect(await residents(),what).toEqual(before)
   }
   await page.reload()
   await expect(page.locator('.animal')).toHaveCount(1)
+  expect(await residents()).toEqual(before)
 })
 
 test('a name full of code is only a name',async({page})=>{
