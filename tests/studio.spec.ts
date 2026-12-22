@@ -305,7 +305,7 @@ test('skip from sunrise through the night and resume an imaginary animal',async(
   await expect(clock).toContainText('Sunrise')
 })
 
-test('music waits for a tap, rests for voices and recordings, and remembers when it is off',async({page})=>{
+test('music waits for a tap, rests for voices and recordings, and remembers when it is off',async({page,browserName})=>{
   await page.addInitScript(()=>{
     // Watch the real audio engine. The first context belongs to the music.
     const Real=window.AudioContext
@@ -342,8 +342,8 @@ test('music waits for a tap, rests for voices and recordings, and remembers when
   // The voice box stays quiet from the moment it opens until it closes.
   await page.locator('.editAnimal').click()
   await expect.poll(state).toBe('suspended')
-  // Some test browsers cannot record.
-  if(await page.evaluate(()=>typeof MediaRecorder!=='undefined')){
+  // Real Safari can record, but its test build on Linux cannot. Any other browser must.
+  if(browserName!=='webkit'||await page.evaluate(()=>typeof MediaRecorder!=='undefined')){
     await page.locator('#record').click()
     await expect(page.locator('#record')).toContainText('Stop')
     expect(await state()).toBe('suspended')
