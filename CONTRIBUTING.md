@@ -24,10 +24,10 @@ Use Node.js 24. Stop any running development preview before the browser tests st
 
 ```sh
 npm ci
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run check
 ```
 
-The check builds the standalone file, runs the model tests and exercises the game at desktop and tablet sizes. On Linux you may need `npx playwright install --with-deps chromium`. For a quick check, run `npm test`. After changing the packaging code, open `dist/My-Zoo.html` offline and try drawing and placing a new animal.
+The check builds the standalone file, runs the model tests and exercises the game at desktop and tablet sizes, then again in Safari's engine. `tests/safety.spec.ts` protects recordings, saved zoos and loaded files. On Linux you may need `npx playwright install --with-deps chromium webkit`. For a quick check, run `npm test`. After changing the packaging code, open `dist/My-Zoo.html` offline and try drawing and placing a new animal.
 
 Keep generated files out of pull requests. For a release, maintainers run `npm run pages` and commit the refreshed `docs/index.html` after testing it. GitHub Pages serves the `docs` folder on `main`. The site uses the same self-contained file as the offline download. Contributions are released under the project's [MIT License](LICENSE).
