@@ -15,6 +15,8 @@ Play in a modern browser with no account or installation. To play offline, downl
 
 A day lasts four minutes. Tap the clock to jump to noon, sunset, night or sunrise.
 
+A gentle waltz starts with your first tap. Tap the music note to turn it off, and the game remembers your choice. It pauses while an animal speaks and while the voice box is open.
+
 <details>
 <summary>See all 31 guides, from crocodile to cloud dragon</summary>
 

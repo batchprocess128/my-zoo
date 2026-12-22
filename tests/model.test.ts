@@ -314,3 +314,19 @@ test('imported pictures need a PNG header and a reasonable size',()=>{
   expect(safePictures(z)).toBe(false)
   expect(pixelLimit).toBeGreaterThan(900*450)
 })
+
+import { song, chords, pitch } from '../src/music'
+test('every bar of the waltz has six steps and notes the music box can play',()=>{
+  expect(song).toHaveLength(32)
+  for(const [chord,tune] of song){
+    const steps=tune.split(' ')
+    expect(steps).toHaveLength(6)
+    for(const note of [...steps.filter(s=>s!=='-'),...chords[chord]]){
+      expect(pitch(note)).toBeGreaterThan(80)
+      expect(pitch(note)).toBeLessThan(900)
+    }
+  }
+  expect(pitch('A4')).toBe(440)
+  expect(pitch('C4')).toBeCloseTo(261.63,1)
+  expect(pitch('F#5')).toBeCloseTo(739.99,1)
+})

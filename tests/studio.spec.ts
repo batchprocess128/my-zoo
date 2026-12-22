@@ -308,6 +308,63 @@ test('skip from sunrise through the night and resume an imaginary animal',async(
   await expect(clock).toContainText('Sunrise')
 })
 
+test('music waits for a tap, rests for voices and recordings, and remembers when it is off',async({page})=>{
+  await page.addInitScript(()=>{
+    // Watch the real audio engine. The first context belongs to the music.
+    const Real=window.AudioContext
+    window.AudioContext=class extends Real{
+      constructor(){super();(window as any).musicEngine??=this}
+    }
+    // A voice that keeps playing until the test lets it finish.
+    Object.defineProperty(window,'Audio',{value:class{
+      src='';onended?:()=>void
+      pause(){}
+      async play(){(window as any).voice=this}
+    }})
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+      const ctx=new Real()
+      return ctx.createMediaStreamDestination().stream
+    }})
+    if(localStorage.length)return
+    const a={name:'Tiny',art:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P8//8/AwAI/AL+kd0LmAAAAABJRU5ErkJggg==',fed:Date.now(),voice:'data:audio/webm;base64,YQ=='}
+    const pens=Array.from({length:10},(_,i)=>({kind:i===0?'Meadow':null,keeper:false,animals:i===0?[a]:[]}))
+    localStorage.setItem('game-studio:draw-zoo:v3',JSON.stringify({pens,pencil:1,meals:0}))
+  })
+  const state=()=>page.evaluate(()=>(window as any).musicEngine?.state??'silent')
+  const button=page.getByRole('button',{name:'Music'})
+  await page.goto('/')
+  await expect(button).toHaveAttribute('aria-pressed','true')
+  expect(await state()).toBe('silent')
+  await page.locator('#clock').click()
+  await expect.poll(state).toBe('running')
+  // An animal speaks, then the music carries on.
+  await page.locator('.place').first().click()
+  await expect.poll(state).toBe('suspended')
+  await page.evaluate(()=>(window as any).voice.onended())
+  await expect.poll(state).toBe('running')
+  // The voice box stays quiet from the moment it opens until it closes.
+  await page.locator('.editAnimal').click()
+  await expect.poll(state).toBe('suspended')
+  // Some test browsers cannot record.
+  if(await page.evaluate(()=>typeof MediaRecorder!=='undefined')){
+    await page.locator('#record').click()
+    await expect(page.locator('#record')).toContainText('Stop')
+    expect(await state()).toBe('suspended')
+  }
+  await page.locator('#done').click()
+  await expect.poll(state).toBe('running')
+  await page.locator('#close').click()
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed','false')
+  await expect.poll(state).toBe('suspended')
+  await page.reload()
+  await expect(button).toHaveAttribute('aria-pressed','false')
+  await page.locator('#clock').click()
+  expect(await state()).toBe('silent')
+  await button.click()
+  await expect.poll(state).toBe('running')
+})
+
 test('offline release starts empty and draws without a server', async ({page}) => {
   const requests: string[] = []
   page.on('request', request => {
