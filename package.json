@@ -9,7 +9,8 @@
     "test": "vitest run tests/model.test.ts",
     "e2e": "playwright test",
     "check": "npm run package && npm test && npm run e2e",
-    "package": "npm run build && node pack.mjs"
+    "package": "npm run build && node pack.mjs",
+    "pages": "npm run package && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('dist/My-Zoo.html', 'docs/index.html')\""
   },
   "devDependencies": {
     "typescript": "5.9.3",

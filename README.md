@@ -2,9 +2,9 @@
 
 Find the sparkling pencil, draw a creature, and watch it walk around its new home. A saltwater crocodile can live beside a cloud dragon. You decide what they look like and how they sound.
 
-**[Download My-Zoo.html](https://github.com/batchprocess128/my-zoo/releases/latest/download/My-Zoo.html)** · [Browse the drawing guides](docs/guides.png) · [Contribute](CONTRIBUTING.md)
+**[Play My Zoo](https://batchprocess128.github.io/my-zoo/)** · [Download My-Zoo.html](https://github.com/batchprocess128/my-zoo/releases/latest/download/My-Zoo.html) · [Browse the drawing guides](docs/guides.png) · [Contribute](CONTRIBUTING.md)
 
-Open the downloaded file in a modern browser. It runs offline without an account or a server.
+Play in a modern browser with no account or installation. To play offline, download the HTML file and open it in your browser. Use **Save a file** and **Load a file** to move your zoo between the two versions.
 
 ## Your first animal
 
