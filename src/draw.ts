@@ -25,15 +25,36 @@ function fill(ctx:CanvasRenderingContext2D,x:number,y:number,color:string){
   const rgba=new Uint8ClampedArray([parseInt(color.slice(1,3),16),parseInt(color.slice(3,5),16),parseInt(color.slice(5,7),16),255])
   const to=new Uint32Array(rgba.buffer)[0]
   if(from===to)return
+  const pixels=image.data
+  const transparent=pixels[start*4+3]===0
   const stack=[start]
+  data[start]=to
+  function visit(n:number,diagonal=false){
+    if(data[n]===from){
+      if(!diagonal){data[n]=to;stack.push(n)}
+      return
+    }
+    // Paint behind the translucent edge of a stroke, without crossing it.
+    const i=n*4, alpha=pixels[i+3]
+    if(!transparent||alpha===0||alpha===255)return
+    for(let k=0;k<3;k++)pixels[i+k]=(pixels[i+k]*alpha+rgba[k]*(255-alpha))/255
+    pixels[i+3]=255
+  }
   while(stack.length){
     const n=stack.pop()!
-    if(data[n]!==from)continue
-    data[n]=to
-    if(n>=w)stack.push(n-w)
-    if(n+w<data.length)stack.push(n+w)
-    if(n%w)stack.push(n-1)
-    if(n%w!==w-1)stack.push(n+1)
+    const left=n%w!==0,right=n%w!==w-1
+    if(left)visit(n-1)
+    if(right)visit(n+1)
+    if(n>=w){
+      visit(n-w)
+      if(transparent&&left)visit(n-w-1,true)
+      if(transparent&&right)visit(n-w+1,true)
+    }
+    if(n+w<data.length){
+      visit(n+w)
+      if(transparent&&left)visit(n+w-1,true)
+      if(transparent&&right)visit(n+w+1,true)
+    }
   }
   ctx.putImageData(image,0,0)
 }
@@ -68,6 +89,7 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
     <button id="undo" disabled>↶ Undo</button><button id="redo" disabled>↷ Redo</button>
     <button id="guide">Guide</button><span class="spacer"></span>
     <button data-tool="Draw">Draw</button><button data-tool="Fill" title="Color a closed shape">Fill</button><button data-tool="Erase">Erase</button>
+    <button id="clear" title="Clear drawing" disabled>Clear</button>
     </div>
     <div class="paper">${tracing(template)}<canvas id="pad" width="900" height="450" aria-label="Drawing paper"></canvas></div>
     <div class="palette"><div class="colors">${colors.map(([name,col])=>'<button class="swatch" style="background:'+col+'" title="'+name+'" aria-label="'+name+'"></button>').join('')}</div>
@@ -80,6 +102,7 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
   const pad=get<HTMLCanvasElement>('pad'),ctx=pad.getContext('2d',{willReadFrequently:true})!
   const name=get<HTMLInputElement>('name'), undo=get<HTMLButtonElement>('undo'), redo=get<HTMLButtonElement>('redo'), ready=get<HTMLButtonElement>('ready')
   const size=get<HTMLInputElement>('size'), toggle=get('guide')
+  const clear=get<HTMLButtonElement>('clear')
   const strokes:ImageData[]=[]
   let pos=-1, color='#193d35', tool:Tool='Draw', loaded=!draft
   name.value=draft?.name??(first?'Saltwater crocodile':'')
@@ -90,7 +113,7 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
   }
   function refresh(){
     undo.disabled=pos<1;redo.disabled=pos===strokes.length-1
-    ink=crop(pad);ready.disabled=!ink
+    ink=crop(pad);ready.disabled=!ink;clear.disabled=!ink
   }
   function snapshot(){
     strokes.splice(pos+1)
@@ -123,6 +146,12 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
     root.querySelectorAll<HTMLButtonElement>('.swatch').forEach((b,i)=>{b.classList.toggle('on',colors[i][1]===color);b.setAttribute('aria-pressed',String(colors[i][1]===color))})
   }
   undo.onclick=()=>move(-1);redo.onclick=()=>move(1)
+  clear.onclick=()=>{
+    if(active!==-1)return
+    ctx.clearRect(0,0,pad.width,pad.height)
+    tool='Draw'
+    controls();snapshot();persist()
+  }
   function choose(next:Template,visible:boolean){
     if(!loaded)return
     if(!name.value||name.value===label(template))name.value=visible?label(next):''
