@@ -13,10 +13,10 @@
     "pages": "npm run package && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('dist/My-Zoo.html', 'docs/index.html')\""
   },
   "devDependencies": {
-    "typescript": "5.9.3",
+    "typescript": "7.1.2",
     "vite": "8.4.5",
-    "vitest": "4.1.12",
-    "@playwright/test": "1.58.2"
+    "vitest": "5.1.2",
+    "@playwright/test": "1.66.1"
   },
   "license": "MIT",
   "description": "Draw animals and care for them in a hand-built browser zoo."
