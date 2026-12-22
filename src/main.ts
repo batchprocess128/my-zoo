@@ -1,9 +1,10 @@
 import {voiceBox,voicePanel} from './voice'
+import {soundtrack} from './music'
 import {zooSaves} from './systems/save'
 import {daylight,animalBox,outing,onGround,type Point,nameLimit,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
 import {paint} from './map'
 import {drawing} from './draw'
-import {pencil,paw,keeper,bowl,saveIcon,homes} from './art'
+import {pencil,paw,keeper,bowl,musicIcon,saveIcon,homes} from './art'
 const el=(id:string)=>document.getElementById(id)!
 const panel=el('panel') as HTMLDialogElement, contents=el('contents'), objects=el('objects')
 const slot=zooSaves()
@@ -17,6 +18,7 @@ const text=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceA
 function notify(msg:string){
   const t=el('toast');t.textContent=msg;t.hidden=false;clearTimeout(timer);timer=window.setTimeout(()=>t.hidden=true,3000)
 }
+const music=soundtrack(()=>daylight(minute()).phase==='Night')
 // A visit starts when the pointer crosses the fence, or when a player taps a home.
 // One player at a time prevents residents from talking over one another.
 let player:HTMLAudioElement|undefined,near=-1,blocked=false
@@ -25,6 +27,7 @@ function quiet(){
     player.onended=player.onerror=null
     player.pause()
     player=undefined
+    music.hold('voice',false)
   }
 }
 function speak(animals:Animal[]){
@@ -32,6 +35,7 @@ function speak(animals:Animal[]){
   const calls=animals.flatMap(a=>a.voice?[a.voice]:[])
   if(!calls.length||document.hidden)return
   const audio=player=new Audio()
+  music.hold('voice',true)
   function next(){
     if(player!==audio)return
     const src=calls.shift()
@@ -146,6 +150,13 @@ function close(){cleanup();cleanup=()=>{};openPen=-1;panel.close();contents.inne
 el('close').onclick=close
 panel.oncancel=e=>{e.preventDefault();close()}
 el('save').innerHTML=saveIcon
+el('music').innerHTML=musicIcon
+function showMusic(){
+  el('music').setAttribute('aria-pressed',String(music.isOn()))
+  el('music').title=music.isOn()?'Turn music off':'Turn music on'
+}
+el('music').onclick=()=>{music.toggle();showMusic()}
+showMusic()
 el('logo').innerHTML=pencil
 document.title='My Zoo 8 · Sunrise to starlight'
 el('logo').insertAdjacentHTML('afterend','<i class="version" aria-hidden="true"></i>')
@@ -230,8 +241,10 @@ function editAnimal(i:number,a:Animal){
   slider.oninput=()=>{a.size=Number(slider.value);resize()}
   slider.onchange=()=>{save();render()}
   el('resetSize').onclick=()=>{slider.value='100';delete a.size;resize();save();render()}
+  // Keep music out of recordings and previews for as long as the voice box is open.
+  music.hold('editor',true)
   const stop=voiceBox(contents,a,save)
-  cleanup=()=>{stop();save();render()}
+  cleanup=()=>{stop();music.hold('editor',false);save();render()}
   el('done').onclick=()=>select(i)
 }
 function select(i:number){
@@ -350,7 +363,7 @@ function render(){
   el('task').innerHTML=title+'<small>'+sub+'</small>'
   el('action').textContent=action;el('action').onclick=fn
 }
-el('help').onclick=()=>show('How to play','<p>1. Find the sparkling pencil. Pick one of 31 templates or Free draw. Only your own marks become an animal.</p><p>2. Pick a home. Tap + Build to see all 13 habitats. Each holds up to '+capacity+' animals.</p><p>3. Move near a fence or tap a home to hear recorded sounds. Rub an animal’s picture to pet it. Tap Feed to hear it again or hire a keeper. Tap Name, size &amp; voice to rename an animal, change its size or record a noise. Tap Play to hear it again.</p><p>4. Find the next pencil. Use the Homes tabs for '+exhibitCount+' exhibits and '+maxAnimals+' animals. Tap a home to change its habitat.</p><p class="note">A zoo day lasts four minutes. Tap the clock to skip to sunrise, noon, sunset or night. The save button keeps a copy of your zoo.</p>')
+el('help').onclick=()=>show('How to play','<p>1. Find the sparkling pencil. Pick one of 31 templates or Free draw. Only your own marks become an animal.</p><p>2. Pick a home. Tap + Build to see all 13 habitats. Each holds up to '+capacity+' animals.</p><p>3. Move near a fence or tap a home to hear recorded sounds. Rub an animal’s picture to pet it. Tap Feed to hear it again or hire a keeper. Tap Name, size &amp; voice to rename an animal, change its size or record a noise. Tap Play to hear it again.</p><p>4. Find the next pencil. Use the Homes tabs for '+exhibitCount+' exhibits and '+maxAnimals+' animals. Tap a home to change its habitat.</p><p class="note">A zoo day lasts four minutes. Tap the clock to skip to sunrise, noon, sunset or night. The save button keeps a copy of your zoo. The music note turns the music on or off.</p>')
 function zooCounts(data:typeof zoo,separator:string){
   const animals=count(data)
   return `${animals} animal${animals===1?'':'s'}${separator}${data.meals} meal${data.meals===1?'':'s'}`
