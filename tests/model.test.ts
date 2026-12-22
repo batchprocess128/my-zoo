@@ -296,3 +296,21 @@ test('earlier zoo and new overnight drafts restore separately',()=>{
   expect(guideGroups.Fantasy).toHaveLength(3)
   expect(new Set(templates).size).toBe(31)
 })
+
+import { safePictures, pixelLimit } from '../src/zoo'
+test('imported pictures need a PNG header and a reasonable size',()=>{
+  const bytes=(n:number)=>[24,16,8,0].map(shift=>String.fromCharCode(n>>>shift&255)).join('')
+  const header=(w:number,h:number)=>'data:image/png;base64,'+
+    btoa('\x89PNG\r\n\x1a\n\0\0\0\rIHDR'+bytes(w)+bytes(h)+'\0'.repeat(9))
+  const check=(art:string)=>{
+    const z=fresh();place(z,0,{...sketch(),art});return safePictures(z)
+  }
+  expect(safePictures(fresh())).toBe(true)
+  for(const [w,h] of [[1,1],[426,286],[900,450],[2048,2048]])expect(check(header(w,h))).toBe(true)
+  for(const [w,h] of [[0,10],[2049,2048],[12000,12000],[4294967295,1]])expect(check(header(w,h))).toBe(false)
+  expect(check('data:image/png;base64,YQ==')).toBe(false)
+  expect(check('data:image/png;base64,'+btoa('GIF89a'+' '.repeat(40)))).toBe(false)
+  const z=fresh();z.draft={name:'',art:header(12000,12000),guide:true}
+  expect(safePictures(z)).toBe(false)
+  expect(pixelLimit).toBeGreaterThan(900*450)
+})

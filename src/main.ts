@@ -1,6 +1,6 @@
 import {voiceBox,voicePanel} from './voice'
 import {zooSaves} from './systems/save'
-import {daylight,animalBox,outing,onGround,type Point,nameLimit,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
+import {daylight,animalBox,outing,onGround,type Point,nameLimit,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
 import {paint} from './map'
 import {drawing} from './draw'
 import {pencil,paw,keeper,bowl,saveIcon,homes} from './art'
@@ -395,7 +395,7 @@ function saves(){
     try{
       if(f.size>(maxAnimals+1)*1450000)throw Error()
       const data=upgrade(JSON.parse(await f.text()))
-      if(!data)throw Error()
+      if(!data||!safePictures(data))throw Error()
       if(file.isConnected)confirmLoad(data)
     }catch{if(file.isConnected){el('error').textContent='Choose a zoo file you saved in this game.';file.value=''}}
   }
