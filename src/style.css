@@ -61,6 +61,13 @@ footer{border-top:3px solid #79552e;min-height:69px;padding-block:10px 13px}
 dialog{color:inherit;background:var(--paper);border:3px solid #754828;box-shadow:0 6px #8b562b,0 20px 60px #062e2b6b;border-radius:25px;padding:18px 22px 24px;width:min(94vw,510px);max-height:94dvh;overscroll-behavior:contain}
 dialog::backdrop{background:#082e2c99;backdrop-filter:blur(3px)}
 dialog.draw{width:min(96vw,840px)}
+/* Only the drawing tools scroll. Leave the name and next step within reach. */
+dialog.draw[open],.draw #contents{display:flex;flex-direction:column}
+.draw #contents{min-height:0}
+.drawingTools{overflow-y:auto;overscroll-behavior:contain;margin:-8px;padding:8px}
+.draw .actions{flex:none;flex-wrap:nowrap}
+.draw .actions label{min-width:0}
+.draw #ready{white-space:nowrap}
 .bar{justify-content:space-between;gap:10px;margin-bottom:14px}
 h2{font-size:clamp(20px,3.5vw,28px);line-height:1.12;letter-spacing:-.6px;font-weight:950}
 #close{font-size:25px;width:36px;height:36px;min-height:36px}
@@ -176,6 +183,11 @@ dialog.draw h2{font-size:clamp(16px,3.4vw,24px)}
  .brush label{flex-direction:column;gap:2px}
  .brush input[type=range]{width:70px}
  .swatch{max-width:28px}
+}
+
+@media(max-height:550px){
+ /* Leave room beside the canvas to swipe without drawing. */
+ .draw .paper{max-width:min(88%,110dvh)}
 }
 
 /* Keep the animal transform fixed at the chosen size. Only its parent walks. */

@@ -28,7 +28,34 @@ test('a drawing becomes an animal, eats, gets a keeper and survives a reload', a
   await expect(page.locator('.walker')).toHaveCount(1)
   await expect(page.getByAltText('Saltwater crocodile')).toBeVisible()
   await expect(page.locator('#pencil')).toBeVisible()
+  await page.locator('#save').click()
+  await page.locator('#checkpoint').click()
+  await expect(page.locator('.row').first()).toContainText('1 animal · 1 meal')
+  await expect(page.locator('.row').last()).toContainText('1 animal · 0 meals')
+  await page.locator('.restore').first().click()
+  await expect(page.locator('#contents')).toContainText('This zoo has 1 animal and 1 meal.')
   expect(errors).toEqual([])
+})
+
+test('the name and placement button stay in view on short screens',async({page},info)=>{
+  const sizes=info.project.name==='tablet' ? [[375,667],[844,390]] : [[1280,720],[320,568]]
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height})
+    await page.goto('/')
+    await page.locator('#pencil').click()
+    const ready=page.locator('#ready')
+    await expect(ready).toBeInViewport({ratio:1})
+    await expect(page.locator('#name')).toBeInViewport({ratio:1})
+    const pad=page.locator('#pad')
+    if(info.project.name==='tablet')await pad.tap()
+    else await pad.click()
+    await expect(ready).toBeEnabled()
+    await page.locator('[aria-label="Maroon"]').click()
+    await expect(ready).toBeInViewport({ratio:1})
+    await ready.click()
+    await expect(page.locator('#task')).toContainText('Choose a home')
+    await page.locator('.place').first().click()
+  }
 })
 
 test('build on the last map, change the habitat and recover a checkpoint',async({page})=>{
@@ -53,6 +80,7 @@ test('build on the last map, change the habitat and recover a checkpoint',async(
   await expect(page.getByRole('button',{name:'Jungle 18'})).toBeVisible()
   await page.locator('#save').click()
   await page.locator('.restore').first().click()
+  await expect(page.locator('#contents')).toContainText('This zoo has 0 animals and 0 meals.')
   await page.locator('#accept').click()
   await page.locator('#zones button').last().click()
   await expect(home).toBeVisible()

@@ -58,7 +58,8 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
   const label=(t:Template)=>t==='Crocodile'?'Saltwater crocodile':t
   const groups=Object.entries(guideGroups)
   const groupOf=(t:Template)=>groups.findIndex(([,list])=>(list as readonly Template[]).includes(t))
-  root.innerHTML=`<div id="categories" role="group" aria-label="Guide collections">
+  root.innerHTML=`<div class="drawingTools">
+    <div id="categories" role="group" aria-label="Guide collections">
     ${groups.map(([group],i)=>'<button class="sub" data-group="'+i+'">'+group+'</button>').join('')}
     </div><div class="tracers" role="group" aria-label="Animal templates">
     <button id="free" class="sub">Free draw</button>
@@ -72,9 +73,9 @@ export function drawing(root:HTMLElement,draft:Draft|undefined,first:boolean,sto
     <div class="palette"><div class="colors">${colors.map(([name,col])=>'<button class="swatch" style="background:'+col+'" title="'+name+'" aria-label="'+name+'"></button>').join('')}</div>
     <div class="brush"><label>Mix <input type="color" id="mix" aria-label="Mix your own color" value="#193d35"></label>
     <label>Brush <input type="range" min="3" max="52" value="12" id="size"></label></div></div>
+    <p class="note" id="hint"></p></div>
     <div class="actions"><label><input type="text" id="name" placeholder="Name (up to ${nameLimit} letters)" maxlength="${nameLimit}" aria-label="Animal name" autocomplete="off"></label>
-    <button id="ready" class="green" disabled>Pick a home →</button></div>
-    <p class="note" id="hint"></p>`
+    <button id="ready" class="green" disabled>Pick a home →</button></div>`
   const get=<T extends HTMLElement>(id:string)=>root.querySelector<T>('#'+id)!
   const pad=get<HTMLCanvasElement>('pad'),ctx=pad.getContext('2d',{willReadFrequently:true})!
   const name=get<HTMLInputElement>('name'), undo=get<HTMLButtonElement>('undo'), redo=get<HTMLButtonElement>('redo'), ready=get<HTMLButtonElement>('ready')

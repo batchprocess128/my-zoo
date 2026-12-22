@@ -351,8 +351,12 @@ function render(){
   el('action').textContent=action;el('action').onclick=fn
 }
 el('help').onclick=()=>show('How to play','<p>1. Find the sparkling pencil. Pick one of 31 templates or Free draw. Only your own marks become an animal.</p><p>2. Pick a home. Tap + Build to see all 13 habitats. Each holds up to '+capacity+' animals.</p><p>3. Move near a fence or tap a home to hear recorded sounds. Rub an animal’s picture to pet it. Tap Feed to hear it again or hire a keeper. Tap Name, size &amp; voice to rename an animal, change its size or record a noise. Tap Play to hear it again.</p><p>4. Find the next pencil. Use the Homes tabs for '+exhibitCount+' exhibits and '+maxAnimals+' animals. Tap a home to change its habitat.</p><p class="note">A zoo day lasts four minutes. Tap the clock to skip to sunrise, noon, sunset or night. The save button keeps a copy of your zoo.</p>')
+function zooCounts(data:typeof zoo,separator:string){
+  const animals=count(data)
+  return `${animals} animal${animals===1?'':'s'}${separator}${data.meals} meal${data.meals===1?'':'s'}`
+}
 function confirmLoad(data:typeof zoo){
-  show('Open this zoo?',`<p>This zoo has ${count(data)} animals and ${data.meals} meals${data.draft?' plus a drawing in progress':''}. It will replace the zoo on screen.</p>
+  show('Open this zoo?',`<p>This zoo has ${zooCounts(data,' and ')}${data.draft?' plus a drawing in progress':''}. It will replace the zoo on screen.</p>
     <p class="note">Save a file first to keep a permanent copy of your current zoo.</p>
     <div class="actions"><button id="cancel" class="sub">Go back</button><button id="accept">Open zoo</button></div>`)
   el('cancel').onclick=saves
@@ -370,7 +374,7 @@ function saves(){
     <input hidden type="file" id="file" accept=".json"><p id="error" role="alert"></p>
     <h3>Checkpoints</h3><p class="note">A checkpoint keeps the same zoo here in this browser. Adding an animal makes one too. Up to four fit here. Older ones roll off.</p>
     <button id="checkpoint" class="green">Make checkpoint</button>
-    ${records.map(({time,zoo:z})=>`<div class="row"><div>${count(z)} animals · ${z.meals} meals${z.draft?' · Drawing':''}<br><small>${new Date(time).toLocaleString()}</small></div><button class="restore sub">Restore</button></div>`).join('')}`)
+    ${records.map(({time,zoo:z})=>`<div class="row"><div>${zooCounts(z,' · ')}${z.draft?' · Drawing':''}<br><small>${new Date(time).toLocaleString()}</small></div><button class="restore sub">Restore</button></div>`).join('')}`)
   contents.querySelectorAll<HTMLButtonElement>('.restore').forEach((b,i)=>b.onclick=()=>confirmLoad(records[i].zoo))
   el('checkpoint').onclick=()=>{
     zoo.minutes=minute()
