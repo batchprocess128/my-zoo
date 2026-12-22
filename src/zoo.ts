@@ -66,6 +66,23 @@ export function upgrade(value:unknown):Zoo|undefined {
     kind:p.kind,keeper:p.keeper,animals:p.animals.map(({name,art,fed,size,voice})=>({name,art,fed,size,voice}))
   })),draft:z.draft && {name:z.draft.name,art:z.draft.art,guide:z.draft.guide,template:z.draft.template}}
 }
+// A tiny PNG can unpack into an enormous picture. Read its header before loading a file.
+// Only imports use this check. A stored zoo must never be refused and overwritten.
+export const pixelLimit=2048*2048
+export function safePictures(z:Zoo){
+  const start='data:image/png;base64,'.length
+  const pictures=z.pens.flatMap(p=>p.animals.map(a=>a.art))
+  if(z.draft)pictures.push(z.draft.art)
+  return pictures.every(art=>{
+    try{
+      const head=atob(art.slice(start,start+32))
+      if(head.length<24||!head.startsWith('\x89PNG\r\n\x1a\n')||head.slice(12,16)!=='IHDR')return false
+      const number=(at:number)=>[0,1,2,3].reduce((n,i)=>n*256+head.charCodeAt(at+i),0)
+      const pixels=number(16)*number(20)
+      return pixels>0&&pixels<=pixelLimit
+    }catch{return false}
+  })
+}
 export function place(z:Zoo, index:number, animal:Animal) {
   const p=z.pens[index]
   if(!p?.kind || p.animals.length>=capacity || z.pencil>=spots.length) return false
