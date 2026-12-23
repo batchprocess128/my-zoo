@@ -1,0 +1,21 @@
+import { test, expect } from '@playwright/test'
+test('diag',async({page})=>{
+  const log:string[]=[],t0=Date.now(),say=(m:string)=>log.push((Date.now()-t0)+' '+m)
+  page.on('framenavigated',f=>say('navigated '+f.url()));page.on('console',m=>say('console '+m.text()));page.on('pageerror',e=>say('error '+e.message))
+  const look=(l:string)=>page.evaluate(()=>[performance.timeOrigin,document.querySelectorAll('.animal').length,Object.keys(localStorage).join(),(localStorage.getItem('game-studio:draw-zoo:v8')||'').length,String(Storage.prototype.setItem).slice(0,30),(document.querySelector('#away') as any).open].join(' | ')).then(x=>say(l+': '+x),e=>say(l+' failed '+e.message.slice(0,80)))
+  await page.addInitScript(()=>{const r=Location.prototype.reload;console.log('doc '+performance.timeOrigin)})
+  await page.goto('/');await look('loaded')
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')}})
+  await look('mocked')
+  await page.locator('#pencil').click();await page.locator('#pad').click();await page.locator('#ready').click();await page.locator('.place').first().click()
+  await look('drawn')
+  await expect(page.locator('.animal')).toHaveCount(1)
+  await page.locator('#save').click();await look('save panel: '+await page.locator('#contents p').first().innerText())
+  await page.locator('#checkpoint').click();await look('checkpoint')
+  const download=page.waitForEvent('download');await page.locator('#export').click();await download
+  await look('exported')
+  await page.reload();await look('reloaded');await page.waitForTimeout(1500);await look('later')
+  const n=await page.locator('.animal').count()
+  console.log((n?'BAD':'ok')+(n?'\n  '+log.join('\n  '):''))
+  expect(n).toBe(0)
+})
