@@ -5,7 +5,8 @@ export const guideGroups={
   Reptiles:['Snake','Tortoise','Chameleon','Gecko'],
   'Birds & bugs':['Penguin','Flamingo','Hummingbird','Bee','Ladybug'],
   Water:['Seahorse','Octopus','Jellyfish','Manta ray','Axolotl','Crab'],
-  Fantasy:['Sprout','Star puff','Cloud dragon']
+  Fantasy:['Sprout','Star puff','Cloud dragon'],
+  Winter:['Polar bear','Reindeer','Arctic hare','Snowy owl','Walrus','Gingerbread creature']
 } as const
 export const templates=Object.values(guideGroups).flat()
 export type Template = typeof templates[number]

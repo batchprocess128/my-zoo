@@ -10,6 +10,8 @@ For a larger change, start with an issue so we can discuss how it should feel to
 | --- | --- |
 | Drawing tools and tracing guides | `src/draw.ts`, `src/art.ts`, `guideGroups` in `src/zoo.ts` |
 | Terrain and habitats | `src/map.ts` and `src/zoo.ts` |
+| Christmas artwork on the map | `src/festive.ts` |
+| Snowfall, night lights and the Christmas button | `src/holiday.ts` and `src/holiday.css` |
 | Animal care, motion and the clock | `src/zoo.ts` and `src/main.ts` |
 | Layout and lighting | `src/style.css` |
 | Optional microphone recording | `src/voice.ts` |

@@ -1,9 +1,10 @@
 import {voiceBox,voicePanel} from './voice'
 import {zooSaves} from './systems/save'
-import {daylight,animalBox,outing,onGround,type Point,nameLimit,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
+import {daylight,animalBox,outing,onGround,type Point,nameLimit,templates,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
 import {paint} from './map'
 import {drawing} from './draw'
-import {pencil,paw,keeper,bowl,saveIcon,homes} from './art'
+import {christmas} from './holiday'
+import {pencil,paw,keeper,bowl,saveIcon,homes,festivePencil,festiveKeeper,holidayTree} from './art'
 const el=(id:string)=>document.getElementById(id)!
 const panel=el('panel') as HTMLDialogElement, contents=el('contents'), objects=el('objects')
 const slot=zooSaves()
@@ -12,6 +13,17 @@ function starter(){
 }
 const current=slot.current()
 let zoo=current??starter()??slot.legacy()??slot.history()[0]?.zoo??fresh(),offset=0,pending:Animal|undefined,openPen=-1,timer=0,stored=true
+// Christmas mode only changes how the zoo looks. It never reads or writes the save.
+const holiday=christmas(el('world'),el('holiday') as HTMLButtonElement,()=>{
+  decorate();repaint();render()
+  notify(holiday.on?'Merry Christmas! Tap the clock to see the lights at night.':'Welcome back to the original zoo!')
+})
+const helper=()=>holiday.on?festiveKeeper:keeper
+function repaint(){
+  const terrain=el('terrain') as HTMLCanvasElement
+  holiday.light(terrain,paint(terrain,zoo,offset,undefined,holiday.on))
+}
+function decorate(){el('logo').innerHTML=holiday.on?festivePencil:pencil}
 const pos=(x:number,y:number)=>'left:'+x/12+'%;top:'+y/7+'%'
 const text=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function notify(msg:string){
@@ -117,7 +129,7 @@ function minute(){return (baseMinute+Math.floor((performance.now()-baseTime)*.00
 function paintSky(){
   const sky=daylight(minute())
   for(const k of ['night','dawn','dusk','noon'] as const)world.style.setProperty('--'+k,String(sky[k]))
-  clock.dataset.phase=sky.phase
+  clock.dataset.phase=world.dataset.phase=sky.phase
   el('time').textContent=sky.time
   el('phase').textContent=sky.phase
   clock.title='Skip to '+daylight(sky.next).phase.toLowerCase()
@@ -146,7 +158,8 @@ function close(){cleanup();cleanup=()=>{};openPen=-1;panel.close();contents.inne
 el('close').onclick=close
 panel.oncancel=e=>{e.preventDefault();close()}
 el('save').innerHTML=saveIcon
-el('logo').innerHTML=pencil
+el('holiday').innerHTML=holidayTree
+decorate()
 document.title='My Zoo 8 · Sunrise to starlight'
 el('logo').insertAdjacentHTML('afterend','<i class="version" aria-hidden="true"></i>')
 function draw(){
@@ -172,7 +185,7 @@ function heart(i:number){
 function visit(start:number){
   quiet();near=-1
   offset=start
-  paint(el('terrain') as HTMLCanvasElement,zoo,offset)
+  repaint()
   render()
 }
 function choose(i:number){
@@ -182,10 +195,10 @@ function choose(i:number){
     habitats.map(h=>'<button class="choice" aria-pressed="'+(pen.kind===h)+'"><canvas aria-hidden="true"></canvas>'+h+'</button>').join('')+'</div>')
   panel.className='catalog'
   contents.querySelectorAll<HTMLButtonElement>('.choice').forEach((b,j)=>{
-    paint(b.querySelector('canvas')!,zoo,0,habitats[j])
+    paint(b.querySelector('canvas')!,zoo,0,habitats[j],holiday.on)
     b.onclick=()=>{
       pen.kind=habitats[j];save()
-      paint(el('terrain') as HTMLCanvasElement,zoo,offset)
+      repaint()
       if(pending)select(i);else{close();notify(pen.kind+' is ready!')}
     }
   })
@@ -249,7 +262,7 @@ function select(i:number){
     <button class="editAnimal sub">${a.voice?'♫ ':''}Name, size &amp; voice</button></section></div>`).join('')+
     (pen.animals.length?'<p id="petNote" role="status">Tap or rub a picture to pet an animal.</p>':'')+
     (!pen.animals.length?'<p>This home is ready. Find a pencil and draw someone to live here!</p>':'')+
-    (pen.keeper?'<p class="note">Your keeper feeds the animals in this home when they get hungry.</p>':'<button id="hire" class="green">'+keeper+'Hire a keeper</button><p class="note">Keepers feed hungry animals in their enclosure.</p>'))
+    (pen.keeper?'<p class="note">Your keeper feeds the animals in this home when they get hungry.</p>':'<button id="hire" class="green">'+helper()+'Hire a keeper</button><p class="note">Keepers feed hungry animals in their enclosure.</p>'))
   contents.insertAdjacentHTML('beforeend','<button class="green" id="change">Change habitat</button>')
   el('change').onclick=()=>choose(i)
   openPen=i
@@ -304,7 +317,7 @@ function wander(button:HTMLButtonElement,home:number){
 }
 function render(){
   const n=count(zoo),pens=zoo.pens,room=n<spots.length
-  el('stats').innerHTML=[[paw,n,'Animals'],[keeper,pens.filter(p=>p.keeper).length,'Keepers'],[bowl,zoo.meals,'Meals']].map(([ic,num,label])=>`<span class="stat" title="${label}">${ic}${num}<small>${label}</small></span>`).join('')
+  el('stats').innerHTML=[[paw,n,'Animals'],[helper(),pens.filter(p=>p.keeper).length,'Keepers'],[bowl,zoo.meals,'Meals']].map(([ic,num,label])=>`<span class="stat" title="${label}">${ic}${num}<small>${label}</small></span>`).join('')
   el('zones').innerHTML=zones.map(start=>{
     const group=pens.slice(start,start+4)
     const hungry=group.some(p=>p.animals.some(a=>appetite(a,Date.now())<=40))
@@ -319,7 +332,7 @@ function render(){
     return `<button class="place ${pending&&!full?'choose':''}" style="${pos(x,y)}" aria-label="${p.kind||'Build enclosure'} ${offset+i+1}">
     ${p.animals.map((a,j)=>`<span style="--animal-scale:${sizeOf(a)/100}" class="animal ${arrangement} resident-${j}"><img draggable="false" src="${a.art}" alt="${text(a.name).replaceAll('"','&quot;')}">${appetite(a,Date.now())<=40?'<span class="hungry">'+bowl+'</span>':''}</span>`).join('')}
     ${p.kind?'<span class="sign">'+(pending&&!full?'Move in':p.kind+' · '+p.animals.length+'/'+capacity)+'</span>':'<span class="build"><b>+</b> Build</span>'}</button>
-    ${p.keeper?'<span class="walker" style="'+pos(x-138,y+102)+'">'+keeper+'</span>':''}`
+    ${p.keeper?'<span class="walker" style="'+pos(x-138,y+102)+'">'+helper()+'</span>':''}`
   }).join('')
   objects.querySelectorAll<HTMLButtonElement>('.place').forEach((b,i)=>b.onclick=e=>{
     const index=offset+i
@@ -350,7 +363,7 @@ function render(){
   el('task').innerHTML=title+'<small>'+sub+'</small>'
   el('action').textContent=action;el('action').onclick=fn
 }
-el('help').onclick=()=>show('How to play','<p>1. Find the sparkling pencil. Pick one of 31 templates or Free draw. Only your own marks become an animal.</p><p>2. Pick a home. Tap + Build to see all 13 habitats. Each holds up to '+capacity+' animals.</p><p>3. Move near a fence or tap a home to hear recorded sounds. Rub an animal’s picture to pet it. Tap Feed to hear it again or hire a keeper. Tap Name, size &amp; voice to rename an animal, change its size or record a noise. Tap Play to hear it again.</p><p>4. Find the next pencil. Use the Homes tabs for '+exhibitCount+' exhibits and '+maxAnimals+' animals. Tap a home to change its habitat.</p><p class="note">A zoo day lasts four minutes. Tap the clock to skip to sunrise, noon, sunset or night. The save button keeps a copy of your zoo.</p>')
+el('help').onclick=()=>show('How to play','<p>1. Find the sparkling pencil. Pick one of '+templates.length+' templates or Free draw. Only your own marks become an animal.</p><p>2. Pick a home. Tap + Build to see all 13 habitats. Each holds up to '+capacity+' animals.</p><p>3. Move near a fence or tap a home to hear recorded sounds. Rub an animal’s picture to pet it. Tap Feed to hear it again or hire a keeper. Tap Name, size &amp; voice to rename an animal, change its size or record a noise. Tap Play to hear it again.</p><p>4. Find the next pencil. Use the Homes tabs for '+exhibitCount+' exhibits and '+maxAnimals+' animals. Tap a home to change its habitat.</p><p class="note">A zoo day lasts four minutes. Tap the clock to skip to sunrise, noon, sunset or night. Tap the tree to turn Christmas on or off, then visit at night to see the lights. The save button keeps a copy of your zoo.</p>')
 function zooCounts(data:typeof zoo,separator:string){
   const animals=count(data)
   return `${animals} animal${animals===1?'':'s'}${separator}${data.meals} meal${data.meals===1?'':'s'}`

@@ -1,7 +1,9 @@
 import {centers, type Zoo, type Habitat} from './zoo'
+import {festive} from './festive'
 
 // A hand-painted map built from paths and small reusable shapes, in 1200 x 700 coordinates.
-export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) {
+// In Christmas mode, `winter` adds snow and decorations and returns the lights that glow after dark.
+export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat,holiday=false) {
   canvas.width=2400;canvas.height=1400
   const c=canvas.getContext('2d')!
   c.scale(2,2);c.lineJoin=c.lineCap='round'
@@ -49,11 +51,15 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
     oval(19,-21,3.6,2,pal[3],-.6);oval(-21,-19,3,2,pal[3])
     path('M-1 -16l4 4 6 -5M-23 -2l4 3 4 -4','',pal[0]+'88',2.6)
   })}
+  const winter=holiday?festive({c,rnd,at,path,oval,box,leaves}):undefined
+  // Set while painting the habitats that get a dusting of snow.
+  let snowy=false
   function tree(x:number,y:number,s:number,alt=0){at(x,y,s,()=>{
     oval(10,1,40,12,shade)
     path('M-12 2Q-5 -11 -10 -23L-22 -38 -15 -43 -5 -32 -6 -61 8 -61 6 -34 20 -45 22 -37 8 -21Q6 -9 14 1Z','#a26736','#68492e',2.5)
     path('M-4 -20L-5 -4','', '#efae56',3)
     leaves(0,-47,1,alt)
+    if(snowy)at(0,-47,1,()=>winter!.cap())
   })}
   function bush(x:number,y:number,s:number) {oval(x,y,s*27,s*7,shade);leaves(x,y-7*s,.55*s,rnd()>.5?1:2)}
   function palm(x:number,y:number,s:number){at(x,y,s,()=>{
@@ -77,7 +83,9 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
     for(let j=0;j<36;j++)oval(rnd()*370-185,rnd()*192-96,3+rnd()*12,1.6,'#d5ffffa8')
     c.restore()
   }
-  function fence(top:boolean){
+  // Outside the enclosures, winter plants stand in for the summer ones.
+  const park=winter??{tree,bush,flowers,tuft}
+  function fence(top:boolean,style:number){
     const sign=top?-1:1
     const posts=[[-184,0],[-178,sign*54],[-145,sign*95],[-90,sign*114],[-30,sign*118],[30,sign*118],[90,sign*114],[145,sign*95],[178,sign*54],[184,0]]
     for(const off of [0,11,23]){
@@ -91,12 +99,13 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
       oval(x,y-31,8.4,5.2,'#74442a');oval(x,y-31,6.5,3.6,'#ffda89');oval(x,y-31,3,1.5,'#db9244')
       oval(x+2,y-20,1.9,1.9,'#74442a')
     }
+    winter?.rail(posts,top,style)
   }
-  function habitat(kind:Habitat|null){
+  function habitat(kind:Habitat|null,style=0){
     if(!kind){
-      box(-170,-104,340,208,86,'#e5f78a52')
-      c.setLineDash([10,10]);box(-170,-104,340,208,86,'#ffffff01','#618e4088',4);c.setLineDash([])
-      tuft(-104,32,1.1);tuft(64,-65);tuft(118,28,.8);flowers(-103,-38,.87);flowers(84,63,.84);return
+      box(-170,-104,340,208,86,winter?'#ffffff9c':'#e5f78a52')
+      c.setLineDash([10,10]);box(-170,-104,340,208,86,'#ffffff01',winter?'#6f9fbd9c':'#618e4088',4);c.setLineDash([])
+      park.tuft(-104,32,1.1);park.tuft(64,-65);park.tuft(118,28,.8);park.flowers(-103,-38,.87);park.flowers(84,63,.84);return
     }
     const colors:Record<Habitat,string[]>={
       Meadow:['#8ec653','#b3dc65'],Lagoon:['#8ec653','#b3dc65'],Desert:['#e6a558','#ffda86'],
@@ -108,7 +117,8 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
     box(-181,-115,362,230,102,colors[kind][0])
     box(-174,-108,348,215,96,colors[kind][1])
     for(let n=0;n<60;n++)oval(rnd()*283-140,rnd()*178-89,3+rnd()*8,2.5,'#ba8c3729')
-    fence(true)
+    snowy=holiday&&['Meadow','Swamp','Forest'].includes(kind)
+    fence(true,style)
     if(kind==='Lagoon'){
       water('M-142 11C-143 -39 -90 -74 -25 -73S99 -75 135 -35S136 61 63 71S-139 84 -142 11')
       for(const [x,y] of [[87,30],[109,17],[-92,-26],[-63,-33],[-95,30]]){
@@ -164,6 +174,7 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
           box(-7,-32,14,35,3,'#8c4f2a')
           for(let k=0;k<3;k++)at(0,-17-k*22,1-k*.16,()=>{
             path('M-40 0L0 -60 40 0Q0 11 -40 0Z',['#176443','#208055','#3ba360'][k],'#1c5939',3)
+            if(snowy)winter!.snowOnPine()
           })
         })
       }
@@ -233,7 +244,9 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
         for(let j=0;j<3;j++)oval(8+j*8,-76-j*11,5-j,5-j,'#fff9')
       })
     }
-    fence(false)
+    snowy=false
+    winter?.dress(kind)
+    fence(false,style)
   }
   function hut(){at(600,356,1,()=>{
     oval(4,11,93,24,'#94623455')
@@ -244,14 +257,16 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
     path('M-86 -57L-56 -101H55L86 -57Z','#f56342','#893f2b',4)
     for(let j=-3;j<=3;j+=2) path('M'+(j*14-7)+' -100l14 0L'+(j*21+10)+' -57h-20Z','#fff1b7')
     for(let j=-3.5;j<=3.5;j++)box(j*21-10.5,-60,21,16,7,j%2===.5||j%2===-1.5?'#fff1bb':'#e64e39','#993f2c',1.6)
+    winter?.trimHut()
     box(-46,-104,92,41,12,'#8e472d','#643723',3);box(-46,-109,92,41,12,'#ffce6b','#753d24',3)
     path('M-32 -97h15l-15 18h15','','#663a22',5)
     for(const a of [0,23]){oval(a,-88,10,12,'#663a22');oval(a,-88,4.6,6.7,'#ffce6b')}
     path('M0 -111v-40','', '#744927',5)
     path('M2 -150q18 -7 41 4l-11 6 6 13q-22 -8 -36 -3Z','#ff6351','#97392a',2.5)
     box(-32,12,64,8,3,'#f3bd6e','#86522a')
-    for(const x of [-46,46]){box(x-10,-11,20,25,5,'#d47842','#994827');flowers(x,0,1.3)}
-    bush(-73,7,.86);bush(72,10,.92)
+    for(const x of [-46,46]){box(x-10,-11,20,25,5,'#d47842','#994827');park.flowers(x,0,1.3)}
+    park.bush(-73,7,.86);park.bush(72,10,.92)
+    winter?.trimSign()
   })}
   if(preview){
     canvas.width=400;canvas.height=300
@@ -259,49 +274,58 @@ export function paint(canvas:HTMLCanvasElement,z:Zoo,offset=0,preview?:Habitat) 
     at(200,164,1,()=>habitat(preview))
     return
   }
-  c.fillStyle=offset===8?'#a1d998':offset===4?'#b7d762':'#96cf60';c.fillRect(0,0,1200,700)
-  for(let i=0;i<1200;i++)oval(rnd()*1200,rnd()*700,4+rnd()*19,1+rnd()*6,i%2?'#cfeb763b':'#53994520')
+  if(winter)winter.ground()
+  else{c.fillStyle=offset===8?'#a1d998':offset===4?'#b7d762':'#96cf60';c.fillRect(0,0,1200,700)}
+  if(!winter)for(let i=0;i<1200;i++)oval(rnd()*1200,rnd()*700,4+rnd()*19,1+rnd()*6,i%2?'#cfeb763b':'#53994520')
   // A lazy river runs around the eastern edge of the park.
   const river='M1140 -40Q1070 118 1150 229T1138 497Q1082 558 1118 740'
-  for(const [col,w] of [['#589f54',129],['#ffe5a2',117],['#2aadbb',96],['#57d6d9',83]] as const)path(river,'',col,w)
-  for(let j=0;j<80;j++){const y=rnd()*700;oval(1134+Math.sin((y-228)/87)*34+rnd()*48-24,y,3+rnd()*13,1.5,'#c6fff6ad')}
+  if(winter)winter.ice(river)
+  else for(const [col,w] of [['#589f54',129],['#ffe5a2',117],['#2aadbb',96],['#57d6d9',83]] as const)path(river,'',col,w)
+  if(!winter)for(let j=0;j<80;j++){const y=rnd()*700;oval(1134+Math.sin((y-228)/87)*34+rnd()*48-24,y,3+rnd()*13,1.5,'#c6fff6ad')}
   const road='M-20 324Q220 369 414 336T777 342Q1010 372 1230 320 M596 -30Q527 160 596 330T599 734 M119 347Q39 241 98 80Q148 -20 373 10Q565 14 559 132 M580 638Q221 752 114 587Q47 469 119 347 M576 99Q849 -95 1001 50Q1114 166 1066 342Q1127 519 1014 638T615 608'
-  for(const [col,w] of [['#76ad50',73],['#e3ab61',64],['#f8cf83',56],['#ffdc98',42]] as const)path(road,'',col,w)
+  const surface=winter?[['#b9d2e3',77],['#ffffff',70],['#cf9f7c',57],['#ecc8a2',49],['#f6dcbc',36]] as const:[['#76ad50',73],['#e3ab61',64],['#f8cf83',56],['#ffdc98',42]] as const
+  for(const [col,w] of surface)path(road,'',col,w)
   for(let j=0;j<380;j++)oval(rnd()*1200,rnd()*700,rnd()*4+1,1.7,'#a2763940')
   for(let j=0;j<160;j++){
     const x=rnd()*1200,y=rnd()*700
     if(x>1060||c.isPointInStroke(new Path2D(road),x*2,y*2))continue
-    if(j%4===1)flowers(x,y,.55+rnd()*.38);else tuft(x,y,.44+rnd()*.5)
+    if(j%4===1)park.flowers(x,y,.55+rnd()*.38);else park.tuft(x,y,.44+rnd()*.5)
   }
   at(1153,333,1,()=>{
     c.rotate(-.12)
     for(let i=-4;i<5;i++)box(i*17-8,-35,17,75,3,'#de9353','#8a512c',2)
     for(const y of [-35,35]){box(-80,y-8,160,10,3,'#fecc78','#93532b',3)
     for(const x of [-70,-20,35,73])box(x-5,y-16,10,25,3,'#bc6b38','#844421')}
+    winter?.trimBridge()
   })
   for(let x=-10;x<1230;x+=43){
-    tree(x,15+rnd()*29,.85+rnd()*.58,Math.floor(rnd()*3))
-    if(x<510||x>680)tree(x,751+rnd()*25,1+rnd()*.54,Math.floor(rnd()*3))
+    park.tree(x,15+rnd()*29,.85+rnd()*.58,Math.floor(rnd()*3))
+    if(x<510||x>680)park.tree(x,751+rnd()*25,1+rnd()*.54,Math.floor(rnd()*3))
   }
   for(let y=10;y<765;y+=42){
-    if(y<289||y>402)tree(rnd()*38,y,.9+rnd()*.47,Math.floor(rnd()*3))
-    if(y<284||y>425)tree(1200-rnd()*20,y,1+rnd()*.54,2)
+    if(y<289||y>402)park.tree(rnd()*38,y,.9+rnd()*.47,Math.floor(rnd()*3))
+    if(y<284||y>425)park.tree(1200-rnd()*20,y,1+rnd()*.54,2)
   }
   for(const [x,y] of [[117,264],[494,91],[696,249],[1028,307],[107,438],[500,579],[697,613],[1060,451],[105,634],[951,649],[741,78]]){
-    tree(x,y,.95,Math.floor(rnd()*3));bush(x+24,y+4,.78);flowers(x-18,y+8,.84);rock(x-36,y+3,.48)
+    park.tree(x,y,.95,Math.floor(rnd()*3));park.bush(x+24,y+4,.78);park.flowers(x-18,y+8,.84);rock(x-36,y+3,.48)
   }
   for(const [x,y] of [[61,259],[113,97],[710,96],[1045,567],[1085,217],[74,541],[521,222],[512,475],[708,452],[403,653]]){
-    bush(x,y,1);bush(x+23,y+6,.72);flowers(x+8,y+13,.72)
+    park.bush(x,y,1);park.bush(x+23,y+6,.72);park.flowers(x+8,y+13,.72)
   }
+  winter?.square()
   // Worn stones along the paths.
   for(let i=0;i<8;i++)for(const x of [204,780])oval(x+i*28,349+Math.sin(i)*7+(x===204?-2:5),10,6,'#eabe7f')
   for(let i=0;i<7;i++) oval(624+Math.sin(i*.54)*14,409+i*34,12,6,'#f4c27e')
   centers.forEach(([x,y],i)=>at(x,y,1,()=>{
     const pen=z.pens[offset+i]
-    if(pen)return habitat(pen.kind)
+    if(pen)return habitat(pen.kind,(i+offset/4)%4)
+    if(winter)return winter.rink(i)
     water('M-160 -20C-140 -120 42 -74 105 -67S175 82 44 79S-182 79 -160 -20')
     palm(-128,-11,1.1);palm(-88,-54,.85);bush(130,42,1.3);flowers(114,55)
     for(let j=0;j<5;j++)rock(-85+j*25,61+Math.sin(j)*9,.6)
   }))
   hut()
+  winter?.scene(offset/4)
+  winter?.banner()
+  return winter?.shine
 }
