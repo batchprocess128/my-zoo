@@ -91,15 +91,13 @@ test('a first winter drawing survives the previous game with no checkpoint to fa
   await stillTracing(page,'Walrus')
 })
 
-test('the previous game accepts a drawing on every winter guide',async({page})=>{
-  for(const guide of guideGroups.Winter){
-    await page.goto('/')
-    await startDrawing(page,guide)
-    const before=await stored(page)
-    expect(before.drawing.name).toBe(guide)
-    await visitPrevious(page)
-    expect(await stored(page),guide).toEqual(before)
-  }
+for(const guide of guideGroups.Winter)test('the previous game accepts a drawing in progress: '+guide,async({page})=>{
+  await page.goto('/')
+  await startDrawing(page,guide)
+  const before=await stored(page)
+  expect(before.drawing.name).toBe(guide)
+  await visitPrevious(page)
+  expect(await stored(page)).toEqual(before)
 })
 
 test('a file and a checkpoint with a winter drawing open in the previous game',async({page})=>{
