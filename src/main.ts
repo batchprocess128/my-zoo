@@ -1,5 +1,6 @@
 import {voiceBox,voicePanel} from './voice'
-import {zooSaves} from './systems/save'
+import {zooSaves,zooKey} from './systems/save'
+import {takeTurn} from './systems/turn'
 import {daylight,animalBox,outing,onGround,type Point,nameLimit,templates,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,portable,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
 import {paint} from './map'
 import {drawing} from './draw'
@@ -7,12 +8,14 @@ import {christmas} from './holiday'
 import {pencil,paw,keeper,bowl,saveIcon,homes,festivePencil,festiveKeeper,holidayTree} from './art'
 const el=(id:string)=>document.getElementById(id)!
 const panel=el('panel') as HTMLDialogElement, contents=el('contents'), objects=el('objects')
-const slot=zooSaves()
+// Only one open tab may save. Ask for the turn before reading the zoo.
+const turn=takeTurn({start,leave,rest})
+const slot=zooSaves(undefined,{playing:turn.playing,found})
 function starter(){
   try{return upgrade(JSON.parse(el('starter')?.textContent??'null'))}catch{return}
 }
 const current=slot.current()
-let zoo=current??starter()??slot.legacy()??slot.history()[0]?.zoo??fresh(),offset=0,pending:Animal|undefined,openPen=-1,timer=0,stored=true
+let zoo=current??starter()??slot.legacy()??slot.history()[0]?.zoo??fresh(),offset=0,pending:Animal|undefined,openPen=-1,timer=0,stored=true,waiting=false
 // Christmas mode only changes how the zoo looks. It never reads or writes the save.
 const holiday=christmas(el('world'),el('holiday') as HTMLButtonElement,()=>{
   decorate();repaint();render()
@@ -77,7 +80,11 @@ objects.addEventListener('pointermove',e=>{
   approach(local<0?-1:offset+local)
 })
 objects.addEventListener('pointerleave',()=>{if(!panel.open)near=-1})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){near=-1;quiet()}})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){near=-1;quiet()}
+  // Coming back from an older copy of the game, which can't tell this tab that it saved.
+  else if(turn.playing()&&slot.moved())save()
+})
 window.addEventListener('pagehide',quiet)
 function petButton(button:HTMLButtonElement,a:Animal){
   let active=-1,previous=0
@@ -140,12 +147,72 @@ paintSky()
 setInterval(paintSky,500)
 function save(){
   zoo.minutes=minute()
+  // A new tab waits a moment for its turn. A resting tab keeps its last changes safe in `guard`.
+  if(!turn.playing()){waiting=true;return false}
+  // An older copy of the game played on from this zoo. Show what it did instead of saving over it.
+  if(slot.behind(zoo)){location.reload();return true}
   const wasStored=stored
   stored=slot.save(zoo)
   if(wasStored&&!stored)notify('Autosave unavailable. Tap the disk and save a file.')
   el('save').style.background=stored?'':'#ffb180'
   return stored
 }
+// This tab has the turn. Anything the last tab saved on its way out is already on file.
+function start(){
+  if(slot.moved()&&!waiting)return location.reload()
+  if(current&&!waiting&&slot.signed())return
+  waiting=false
+  save()
+  if(!current&&(count(zoo)||zoo.draft))slot.checkpoint(zoo)
+}
+// Save a name that is still being typed, unless another copy has saved since.
+function leave(){if(slot.unsaved(zoo)&&!slot.moved())save()}
+function rest(){
+  quiet();cleanup();cleanup=()=>{}
+  waiting=true
+  away.showModal()
+  guard()
+}
+// A resting tab never replaces the zoo on file. If the tab that is playing hasn't got this one,
+// add it to the checkpoints, then look again later in case both tabs saved at the same moment.
+function guard(){
+  if(!waiting)return
+  if(slot.kept(zoo))waiting=false
+  safe=!waiting||slot.keep(zoo)
+  if(safe)el('awayNote').textContent='Everything you made here is safe.'
+  else if(!asked)el('awayNote').textContent='There was no room to keep this zoo here. Save a file first.'
+}
+let safe=true,asked=false
+const away=el('away') as HTMLDialogElement
+away.oncancel=e=>e.preventDefault()
+el('keepFile').onclick=()=>{
+  exportZoo();asked=true
+  if(!safe)el('awayNote').textContent='Check that your file is in Downloads. Then tap Play here.'
+}
+el('here').onclick=()=>{
+  guard()
+  if(safe||asked)return location.reload()
+  asked=true
+  el('awayNote').textContent='This zoo is not saved yet. Save a file, or tap Play here again to leave it behind.'
+}
+// Another copy of the game saved a zoo with something this one doesn't have. Both are kept.
+function found(){
+  setTimeout(()=>{
+    if(panel.open||turn.resting()){notify('We found another zoo! It is safe under Checkpoints.');return}
+    show('You have two zoos!',`<p>Another tab saved a different zoo. Both are safe.</p>
+      <p class="note">This is the one you made here. The other one is waiting under Checkpoints.</p>
+      <div class="actions"><button id="mine">Keep playing</button><button id="other" class="sub">See the other zoo</button></div>`)
+    el('mine').onclick=close
+    el('other').onclick=saves
+  })
+}
+// An older copy, or a tab that was asleep, may save without asking. Put this zoo back right away,
+// in case this tab closes next. Whatever the other one added becomes a checkpoint.
+window.addEventListener('storage',e=>{
+  if(e.key!==zooKey||!turn.playing())return
+  if(slot.late(zoo))location.reload()
+  else if(slot.displaced())save()
+})
 let cleanup=()=>{}
 function show(title:string,html:string,draw=false){
   cleanup();cleanup=()=>{}
@@ -378,6 +445,13 @@ function confirmLoad(data:typeof zoo){
     zoo=data;setTime(zoo.minutes??360);pending=undefined;save();visit(0);close()
   }
 }
+function exportZoo(){
+  const a=document.createElement('a')
+  zoo.minutes=minute()
+  a.download='My-Zoo-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(zoo))],{type:'application/json'}))
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
+}
 function saves(){
   save()
   const records=slot.history()
@@ -387,20 +461,14 @@ function saves(){
     <input hidden type="file" id="file" accept=".json"><p id="error" role="alert"></p>
     <h3>Checkpoints</h3><p class="note">A checkpoint keeps the same zoo here in this browser. Adding an animal makes one too. Up to four fit here. Older ones roll off.</p>
     <button id="checkpoint" class="green">Make checkpoint</button>
-    ${records.map(({time,zoo:z})=>`<div class="row"><div>${zooCounts(z,' · ')}${z.draft?' · Drawing':''}<br><small>${new Date(time).toLocaleString()}</small></div><button class="restore sub">Restore</button></div>`).join('')}`)
+    ${records.map(({time,zoo:z,other})=>`<div class="row"><div>${other?'<b>From another tab</b><br>':''}${zooCounts(z,' · ')}${z.draft?' · Drawing':''}<br><small>${new Date(time).toLocaleString()}</small></div><button class="restore sub">Restore</button></div>`).join('')}`)
   contents.querySelectorAll<HTMLButtonElement>('.restore').forEach((b,i)=>b.onclick=()=>confirmLoad(records[i].zoo))
   el('checkpoint').onclick=()=>{
     zoo.minutes=minute()
     if(slot.checkpoint(zoo)){saves();el('checkpoint').textContent='Checkpoint saved ✓'}
     else el('error').textContent='No room for a checkpoint. Use Save a file.'
   }
-  el('export').onclick=()=>{
-    const a=document.createElement('a')
-    zoo.minutes=minute()
-    a.download='My-Zoo-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(zoo))],{type:'application/json'}))
-    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
-  }
+  el('export').onclick=exportZoo
   const file=el('file') as HTMLInputElement
   el('load').onclick=()=>file.click()
   file.onchange=async()=>{
@@ -414,11 +482,12 @@ function saves(){
   }
 }
 el('save').onclick=saves
-if(!current){save();if(count(zoo)||zoo.draft)slot.checkpoint(zoo)}
 visit(0)
 if(count(zoo)&&!current)notify('Tap the clock to skip to noon!')
 let last=Date.now()
 setInterval(()=>{
+  // Keepers in a resting tab rest too.
+  if(!turn.playing()){if(turn.resting())guard();return}
   const now=Date.now()
   const served=work(zoo,now)
   if(served.length){save();served.forEach(heart)}

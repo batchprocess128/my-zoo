@@ -13,6 +13,7 @@ For a larger change, start with an issue so we can discuss how it should feel to
 | Christmas artwork on the map | `src/festive.ts` |
 | Snowfall, night lights and the Christmas button | `src/holiday.ts` and `src/holiday.css` |
 | Animal care, motion and the clock | `src/zoo.ts` and `src/main.ts` |
+| Saves, checkpoints and which tab may save | `src/systems/save.ts` and `src/systems/turn.ts` |
 | Layout and lighting | `src/style.css` |
 | Optional microphone recording | `src/voice.ts` |
 | Checkpoints and older save formats | `src/systems/save.ts` and `upgrade` in `src/zoo.ts` |

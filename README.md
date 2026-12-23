@@ -26,6 +26,8 @@ In December the zoo dresses up for Christmas, with snow, decorated homes and lig
 
 ## Keep your zoo
 
+Your zoo plays in one tab at a time. If you open it in a second tab, the first one takes a nap until you tap **Play here**. If two copies ever save different zoos, the game keeps both and lists the other one under **Checkpoints**.
+
 Autosaves and checkpoints stay in your browser when local storage is available. Changing browsers, moving the HTML file or clearing site data can make a save unavailable. Use **Save and load → Save a file** before updating, then **Load a file** in the new copy.
 
 Recording is optional and requires microphone permission. Some browsers restrict recording from a local file. The game works without a microphone. Exported saves can contain drawings, names and voices. Keep them private.

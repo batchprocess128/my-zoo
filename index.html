@@ -28,6 +28,12 @@
   <div class="bar"><h2 id="title"></h2><button class="circle" id="close" aria-label="Back to map">×</button></div>
   <div id="contents"></div>
 </dialog>
+<dialog id="away" aria-labelledby="awayTitle">
+  <h2 id="awayTitle">This zoo is taking a nap</h2>
+  <p>You are playing with it in another tab.</p>
+  <p id="awayNote" role="status"></p>
+  <div class="actions"><button id="here">Play here</button><button id="keepFile" class="sub">Save a file</button></div>
+</dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

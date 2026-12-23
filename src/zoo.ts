@@ -106,6 +106,15 @@ export function safePictures(z:Zoo){
     }catch{return false}
   })
 }
+// Does `a` have everything a player would miss from `b`? Meals, hunger and the clock don't count.
+export function holds(a:Zoo,b:Zoo){
+  const same=(x:Animal,y:Animal)=>x.name===y.name&&x.art===y.art&&x.voice===y.voice&&sizeOf(x)===sizeOf(y)
+  return b.pens.every((p,i)=>{
+    const home=a.pens[i]
+    return (!p.kind||p.kind===home.kind)&&(!p.keeper||home.keeper)&&
+      p.animals.length<=home.animals.length&&p.animals.every(x=>home.animals.some(y=>same(x,y)))
+  })&&(!b.draft||b.draft.art===a.draft?.art)
+}
 export function place(z:Zoo, index:number, animal:Animal) {
   const p=z.pens[index]
   if(!p?.kind || p.animals.length>=capacity || z.pencil>=spots.length) return false
