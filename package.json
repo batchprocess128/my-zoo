@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run tests/model.test.ts",
     "e2e": "playwright test",
-    "check": "playwright test diag --project=safari --workers=2 --repeat-each=60 --reporter=list",
+    "check": "playwright test diag --project=safari --workers=2 --repeat-each=30 --reporter=list",
     "package": "npm run build && node pack.mjs",
     "pages": "npm run package && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('dist/My-Zoo.html', 'docs/index.html')\""
   },

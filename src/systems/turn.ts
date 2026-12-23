@@ -43,7 +43,12 @@ export function takeTurn(on:{start:()=>void;leave:()=>void;rest:()=>void},db:Sto
   }
   // A lock that ends early was taken by another tab, because this one was asleep.
   // Some browsers refuse locks to a downloaded file. Those tabs go by the note.
-  const ended=()=>{if(state==='waiting')setTimeout(start,settle);else stop()}
+  // Safari also ends the lock of a page that is closing. That page must not save anything more.
+  let closing=false
+  const ended=()=>{
+    if(closing)return
+    if(state==='waiting')setTimeout(start,settle);else stop()
+  }
   const locks=(navigator as {locks?:LockManager}).locks
   if(!shared)setTimeout(start)
   else if(!locks)setTimeout(start,settle)
@@ -60,7 +65,8 @@ export function takeTurn(on:{start:()=>void;leave:()=>void;rest:()=>void},db:Sto
     })
   }
   window.addEventListener('storage',e=>{if(e.key===key)look()})
-  window.addEventListener('pageshow',look)
+  window.addEventListener('pagehide',()=>{closing=true})
+  window.addEventListener('pageshow',()=>{closing=false;look()})
   document.addEventListener('visibilitychange',look)
   return {
     playing(){look();return state==='playing'||state==='leaving'},
