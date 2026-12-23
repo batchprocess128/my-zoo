@@ -37,6 +37,71 @@ test('a drawing becomes an animal, eats, gets a keeper and survives a reload', a
   expect(errors).toEqual([])
 })
 
+test('Clear removes all marks in one undoable step and keeps the name and guide',async({page,hasTouch})=>{
+  await page.goto('/')
+  await page.locator('#pencil').click()
+  const pad=page.locator('#pad')
+  const clear=page.getByRole('button',{name:'Clear',exact:true})
+  const picture=()=>pad.evaluate((canvas:HTMLCanvasElement)=>canvas.toDataURL())
+  const blank=await picture()
+  await expect(clear).toBeDisabled()
+  await page.locator('#name').fill('Pebble')
+  await pad.click({position:{x:30,y:30}})
+  await pad.click()
+  const drawing=await picture()
+  await page.getByRole('button',{name:'Erase'}).click()
+  if(hasTouch)await clear.tap()
+  else await clear.click()
+  expect(await picture()).toBe(blank)
+  await expect(clear).toBeDisabled()
+  await expect(page.locator('#ready')).toBeDisabled()
+  await expect(page.locator('[data-tool="Draw"]')).toHaveAttribute('aria-pressed','true')
+  await page.locator('#undo').click()
+  expect(await picture()).toBe(drawing)
+  await page.locator('#redo').click()
+  await page.reload()
+  await page.locator('#pencil').click()
+  await expect(page.locator('#name')).toHaveValue('Pebble')
+  await expect(page.locator('.guide')).toBeVisible()
+  await pad.click()
+  await page.locator('#undo').click()
+  expect(await picture()).toBe(blank)
+})
+
+test('Fill meets a thick curved outline without a pale seam or a spill',async({page})=>{
+  await page.goto('/')
+  await page.locator('#pencil').click()
+  const pad=page.locator('#pad')
+  // A fractional radius gives the inner and outer edges partial coverage.
+  await pad.evaluate((c:HTMLCanvasElement)=>{
+    const ctx=c.getContext('2d')!
+    ctx.beginPath()
+    ctx.arc(450,225,100.5,0,2*Math.PI)
+    ctx.lineWidth=40
+    ctx.strokeStyle='#193d35'
+    ctx.stroke()
+  })
+  await page.locator('#mix').fill('#ff8800')
+  await page.getByRole('button',{name:'Fill',exact:true}).click()
+  await pad.click()
+  const result=await pad.evaluate((c:HTMLCanvasElement)=>{
+    const ctx=c.getContext('2d')!
+    const data=ctx.getImageData(350,125,201,201).data
+    let gaps=0
+    for(let y=0;y<201;y++)for(let x=0;x<201;x++){
+      if((x-100)**2+(y-100)**2<99**2 && data[4*(y*201+x)+3]!==255)gaps++
+    }
+    const pixel=(x:number)=>[...ctx.getImageData(x,225,1,1).data]
+    return {gaps,center:pixel(450),edge:pixel(530),outline:pixel(550),outside:pixel(580)}
+  })
+  expect(result.gaps).toBe(0)
+  expect(result.center).toEqual([255,136,0,255])
+  expect(result.edge[0]).toBeGreaterThan(25)
+  expect(result.edge[0]).toBeLessThan(255)
+  expect(result.outline).toEqual([25,61,53,255])
+  expect(result.outside).toEqual([0,0,0,0])
+})
+
 test('the name and placement button stay in view on short screens',async({page,hasTouch})=>{
   const sizes=hasTouch ? [[375,667],[844,390]] : [[1280,720],[320,568]]
   for(const [width,height] of sizes){
