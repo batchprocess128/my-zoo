@@ -128,7 +128,7 @@ test('blocked autosaves are reported and the last good save survives a quota err
 import {templates} from '../src/zoo'
 import {tracing} from '../src/art'
 test('each guide is distinct, resumes with a draft and accepts old guide-only saves',()=>{
-  expect(new Set(templates.map(tracing)).size).toBe(31)
+  expect(new Set(templates.map(tracing)).size).toBe(37)
   for(const template of templates){
     const draft={art:sketch().art,name:'New friend',guide:true,template}
     expect(upgrade({...fresh(),draft})?.draft).toEqual(draft)
@@ -294,7 +294,7 @@ test('earlier zoo and new overnight drafts restore separately',()=>{
   for(const minutes of [-1,1440,4.5,'night'])expect(upgrade({...z,minutes})).toBeUndefined()
   expect(guideGroups.Classics).toHaveLength(8)
   expect(guideGroups.Fantasy).toHaveLength(3)
-  expect(new Set(templates).size).toBe(31)
+  expect(new Set(templates).size).toBe(37)
 })
 
 import { safePictures, pixelLimit } from '../src/zoo'
@@ -313,4 +313,29 @@ test('imported pictures need a PNG header and a reasonable size',()=>{
   const z=fresh();z.draft={name:'',art:header(12000,12000),guide:true}
   expect(safePictures(z)).toBe(false)
   expect(pixelLimit).toBeGreaterThan(900*450)
+})
+
+import { isFestive } from '../src/holiday'
+test('only December turns Christmas on by itself, and a choice always wins',()=>{
+  for(let month=0;month<12;month++){
+    const day=new Date(2026,month,15)
+    expect(isFestive(null,day)).toBe(month===11)
+    expect(isFestive('on',day)).toBe(true)
+    expect(isFestive('off',day)).toBe(false)
+  }
+  // The first and last moments of the month, in the player's own time zone.
+  expect(isFestive(null,new Date(2026,10,30,23,59))).toBe(false)
+  expect(isFestive(null,new Date(2026,11,1))).toBe(true)
+  expect(isFestive(null,new Date(2026,11,31,23,59))).toBe(true)
+  expect(isFestive(null,new Date(2027,0,1))).toBe(false)
+  expect(isFestive('unknown',new Date(2026,6,1))).toBe(false)
+})
+test('older saves gain the winter guides without losing anything',()=>{
+  const old=fresh()
+  old.pens.length=4
+  place(old,0,sketch())
+  const next=upgrade({...old,draft:{name:'Tusks',art:sketch().art,guide:true,template:'Walrus'}})!
+  expect(next.pens[0]).toEqual(old.pens[0])
+  expect(next.draft?.template).toBe('Walrus')
+  expect(guideGroups.Winter).toHaveLength(6)
 })
