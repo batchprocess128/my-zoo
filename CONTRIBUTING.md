@@ -8,7 +8,7 @@ For a larger change, start with an issue so we can discuss how it should feel to
 
 | If you want to change | Start here |
 | --- | --- |
-| Drawing tools and tracing guides | `src/draw.ts`, `src/art.ts`, `guideGroups` in `src/zoo.ts` |
+| Drawing tools and tracing guides | `src/draw.ts`, `src/art.ts`, `guideGroups` and `newerGuides` in `src/zoo.ts` |
 | Terrain and habitats | `src/map.ts` and `src/zoo.ts` |
 | Christmas artwork on the map | `src/festive.ts` |
 | Snowfall, night lights and the Christmas button | `src/holiday.ts` and `src/holiday.css` |

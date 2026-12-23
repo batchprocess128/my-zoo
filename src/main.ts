@@ -1,6 +1,6 @@
 import {voiceBox,voicePanel} from './voice'
 import {zooSaves} from './systems/save'
-import {daylight,animalBox,outing,onGround,type Point,nameLimit,templates,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
+import {daylight,animalBox,outing,onGround,type Point,nameLimit,templates,capacity,exhibitCount,maxAnimals,sizeOf,fresh,upgrade,portable,safePictures,zones,appetite,feed,work,place,count,centers,habitats,spots,type Animal} from './zoo'
 import {paint} from './map'
 import {drawing} from './draw'
 import {christmas} from './holiday'
@@ -398,7 +398,7 @@ function saves(){
     const a=document.createElement('a')
     zoo.minutes=minute()
     a.download='My-Zoo-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(zoo)],{type:'application/json'}))
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(zoo))],{type:'application/json'}))
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
   }
   const file=el('file') as HTMLInputElement
