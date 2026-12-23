@@ -19,6 +19,8 @@ button:focus-visible,input:focus-visible{outline:4px solid #2788dc;outline-offse
 button:disabled{opacity:.48;cursor:default}
 button svg{width:23px;flex-shrink:0}
 .circle{border-radius:50%;background:#fffef1;width:42px;height:42px;font-size:23px;padding:0;flex-shrink:0;box-shadow:0 2px #bfa16b;border-color:#99733f}
+#music[aria-pressed=true] .slash{display:none}
+#music[aria-pressed=false]{background:#e9dfc4}
 #world{position:relative;aspect-ratio:12/7;isolation:isolate;user-select:none;overflow:hidden;background:#96cf60}
 #terrain,#objects{display:block;width:100%;height:100%;position:absolute;inset:0}
 .place,.pencil,.walker,.pop{position:absolute;transform:translate(-50%,-50%)}
@@ -237,3 +239,5 @@ dialog.draw h2{font-size:clamp(16px,3.4vw,24px)}
 .tracers .mini{stroke-width:13}
 @media(max-width:760px){.tracers{grid-template-columns:repeat(3,minmax(0,1fr))}#categories button{font-size:12px;flex-basis:27%}}
 .tracers .mini path[transform]{stroke-dasharray:none;stroke-width:7}
+/* Keep the clock beside the three round buttons on the narrowest phones. */
+@container(max-width:320px){header{gap:3px}#clock{padding:2px 5px}}

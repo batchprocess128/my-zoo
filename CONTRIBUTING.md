@@ -13,6 +13,7 @@ For a larger change, start with an issue so we can discuss how it should feel to
 | Animal care, motion and the clock | `src/zoo.ts` and `src/main.ts` |
 | Layout and lighting | `src/style.css` |
 | Optional microphone recording | `src/voice.ts` |
+| The background waltz | `song` and `chords` in `src/music.ts` |
 | Checkpoints and older save formats | `src/systems/save.ts` and `upgrade` in `src/zoo.ts` |
 | The offline HTML file | `pack.mjs` |
 
