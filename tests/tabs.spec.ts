@@ -1,0 +1,376 @@
+import { test, expect as check, type BrowserContext, type Page } from '@playwright/test'
+
+// Safari's engine needs a while to open a second and third tab on test machines.
+const expect=check.configure({timeout:15000})
+
+// Several real tabs share one browser's storage here. No tab may lose what another one made:
+// it has to end up in the current zoo or in a checkpoint. Every animal and name is made up.
+const dot='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P8//8/AwAI/AL+kd0LmAAAAABJRU5ErkJggg=='
+type Stored={names:string[];keeper:boolean;drawing?:string}
+type File={now:Stored;checkpoints:Stored[]}
+
+const stored=(page:Page):Promise<File>=>page.evaluate(()=>{
+  const {latest,records}=JSON.parse(JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!).states)
+  const tell=(z:any)=>({names:z.pens.flatMap((p:any)=>p.animals.map((a:any)=>a.name)).sort(),
+    keeper:z.pens[0].keeper,drawing:z.draft?.name})
+  return {now:tell(latest),checkpoints:records.filter((r:any)=>r.zoo.own!==true).map((r:any)=>tell(r.zoo))}
+})
+const everywhere=async(page:Page)=>{
+  const {now,checkpoints}=await stored(page)
+  return new Set([now,...checkpoints].flatMap(z=>[...z.names,...z.drawing?[z.drawing+' (drawing)']:[]]))
+}
+// A tab makes its first save as soon as it has the turn, which can be a moment after it opens.
+const begun=(page:Page)=>expect.poll(()=>page.evaluate(()=>localStorage.getItem('game-studio:draw-zoo:v8')!==null)).toBe(true)
+// One resident who is always hungry, so a keeper has work to do as soon as there is one.
+async function seed(context:BrowserContext,{keeper=false,locks=true}={}){
+  for(const game of ['previous-game','christmas-game'])
+    await context.route('**/'+game,route=>route.fulfill({contentType:'text/html',path:'tests/'+game+'.html'}))
+  await context.addInitScript(({dot,keeper,locks})=>{
+    if(!locks)Object.defineProperty(navigator,'locks',{value:undefined})
+    localStorage.setItem('game-studio:draw-zoo:holiday','off')
+    if(localStorage.getItem('game-studio:draw-zoo:v8'))return
+    const pens=Array.from({length:18},(_,i)=>({kind:i<4?'Meadow':null,keeper:keeper&&!i,animals:i?[]:[{name:'Ann',art:dot,fed:0}]}))
+    localStorage.setItem('game-studio:draw-zoo:v3',JSON.stringify({pens,pencil:1,meals:0}))
+  },{dot,keeper,locks})
+}
+async function open(context:BrowserContext,path='/'){
+  const page=await context.newPage()
+  await page.goto(path)
+  // A new tab reloads once if the last one saved on its way out. Let that happen first.
+  await page.waitForTimeout(500)
+  await expect(page.locator('#clock')).toBeVisible()
+  return page
+}
+// These go through the page itself, so they also reach a tab that is resting or in the background.
+const press=(page:Page,selector:string)=>page.evaluate(s=>document.querySelector<HTMLElement>(s)!.click(),selector)
+const scribble=(page:Page,x:number)=>page.evaluate(x=>{
+  const pad=document.querySelector<HTMLCanvasElement>('#pad')!,box=pad.getBoundingClientRect()
+  pad.setPointerCapture=()=>{}
+  for(const [type,at] of [['pointerdown',x],['pointermove',x+60],['pointerup',x+60]] as const)
+    pad.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,bubbles:true,clientX:box.left+at,clientY:box.top+40}))
+},x)
+async function sketch(page:Page,name:string,x:number){
+  await press(page,'#pencil')
+  await expect(page.locator('#undo')).toBeAttached()
+  // An earlier drawing loads first.
+  await page.waitForTimeout(150)
+  await scribble(page,x)
+  await page.evaluate(name=>{
+    const input=document.querySelector<HTMLInputElement>('#name')!
+    input.value=name;input.dispatchEvent(new Event('input',{bubbles:true}))
+  },name)
+}
+async function add(page:Page,name:string,x:number,home=1){
+  await sketch(page,name,x)
+  await press(page,'#ready')
+  await page.evaluate(home=>document.querySelectorAll<HTMLElement>('.place')[home].click(),home)
+}
+const resting=(page:Page)=>expect(page.locator('#away')).toBeVisible()
+const playing=async(page:Page)=>{
+  await expect(page.locator('#clock')).toBeVisible()
+  await expect(page.locator('#away')).toBeHidden()
+}
+// A tab reloads when it catches up, so a poll may ask at the wrong moment.
+const shown=(page:Page)=>page.locator('.place img').evaluateAll(all=>all.map(i=>(i as HTMLImageElement).alt).sort()).catch(()=>[])
+
+for(const locks of [true,false])test.describe(locks?'with Web Locks':'without Web Locks',()=>{
+  test.beforeEach(({context})=>seed(context,{keeper:true,locks}))
+
+  test('a keeper in a tab left open does not undo what the next tab made',async({context})=>{
+    const first=await open(context),second=await open(context)
+    await add(second,'Bea',40)
+    await sketch(second,'Cat',120)
+    await press(second,'#close')
+    // Long enough for the first tab's keeper to look for hungry animals.
+    await first.waitForTimeout(3600)
+    await press(first,'#clock')
+    await expect.poll(()=>stored(second)).toMatchObject({now:{names:['Ann','Bea'],keeper:true,drawing:'Cat'}})
+    await second.close();await first.close()
+    const later=await open(context)
+    expect(await shown(later)).toEqual(['Ann','Bea'])
+    await expect(later.locator('#task')).toContainText('Your drawing is waiting')
+  })
+
+  test('the turn moves back and forth with the drawing',async({context})=>{
+    const first=await open(context)
+    await sketch(first,'Cat',40)
+    const second=await open(context)
+    await resting(first)
+    await expect(first.locator('#awayNote')).toContainText('Everything you made here is safe')
+    await playing(second)
+    await expect(second.locator('#task')).toContainText('Your drawing is waiting')
+    await add(second,'Bea',160)
+    await first.locator('#here').click()
+    await resting(second)
+    await playing(first)
+    await expect.poll(()=>shown(first)).toEqual(['Ann','Bea'])
+    await sketch(first,'Dee',80)
+    await second.locator('#here').click()
+    await resting(first)
+    await expect(second.locator('#task')).toContainText('Your drawing is waiting')
+    expect((await stored(second)).now).toMatchObject({names:['Ann','Bea'],drawing:'Dee'})
+    // An orderly swap needs no rescue. The one checkpoint per new animal is all there is.
+    expect((await stored(second)).checkpoints.map(c=>c.names)).toEqual([['Ann','Bea'],['Ann']])
+  })
+
+  test('tabs that open and play at the same moment keep both zoos',async({context})=>{
+    const tabs=await Promise.all([open(context),open(context),open(context)])
+    await Promise.all(tabs.map((tab,i)=>add(tab,['Bea','Cat','Dee'][i],40+i*60,i+1)))
+    await expect.poll(async()=>(await Promise.all(tabs.map(t=>t.locator('#away').isVisible()))).filter(x=>!x).length).toBe(1)
+    await expect.poll(()=>everywhere(tabs[0])).toEqual(new Set(['Ann','Bea','Cat','Dee']))
+  })
+})
+
+test.describe('work in a tab that lost its turn',()=>{
+  test.beforeEach(({context})=>seed(context))
+
+  test('a checkpoint made there does not replace the zoo',async({context})=>{
+    const first=await open(context)
+    await press(first,'#save')
+    const second=await open(context)
+    await add(second,'Bea',40)
+    await press(first,'#checkpoint')
+    await first.waitForTimeout(300)
+    expect((await stored(second)).now.names).toEqual(['Ann','Bea'])
+  })
+
+  test('an animal placed there becomes a checkpoint',async({context})=>{
+    const first=await open(context)
+    await sketch(first,'Bea',40)
+    await press(first,'#ready')
+    const second=await open(context)
+    await add(second,'Cat',160)
+    await first.evaluate(()=>document.querySelectorAll<HTMLElement>('.place')[2].click())
+    await expect.poll(()=>everywhere(second)).toEqual(new Set(['Ann','Bea','Cat']))
+    expect((await stored(second)).now.names).toEqual(['Ann','Cat'])
+  })
+
+  test('a line finished there is kept next to the drawing it belongs to',async({context})=>{
+    const first=await open(context)
+    await sketch(first,'Cat',40)
+    const second=await open(context)
+    await add(second,'Bea',160)
+    await scribble(first,240)
+    await expect.poll(()=>everywhere(second)).toEqual(new Set(['Ann','Bea','Cat (drawing)']))
+    expect((await stored(second)).now).toMatchObject({names:['Ann','Bea'],drawing:undefined})
+    // The tab with the turn shows it, and can open it.
+    await second.locator('#save').click()
+    const row=second.locator('.row',{hasText:'From another tab'})
+    await expect(row).toContainText('Drawing')
+    await row.getByRole('button',{name:'Restore'}).click()
+    await second.locator('#accept').click()
+    await expect(second.locator('#task')).toContainText('Your drawing is waiting')
+    expect((await stored(second)).checkpoints.some(c=>c.names.includes('Bea'))).toBe(true)
+  })
+
+  test('a name still being typed is saved before the turn moves on',async({context})=>{
+    const first=await open(context)
+    await first.locator('.place').first().click()
+    await first.locator('.editAnimal').click()
+    await first.locator('#rename').evaluate((input:HTMLInputElement)=>{
+      input.value='Ann Marie';input.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    const second=await open(context)
+    await resting(first)
+    await expect.poll(()=>shown(second)).toEqual(['Ann Marie'])
+  })
+
+  test('the zoo can be saved as a file before playing here',async({context})=>{
+    const first=await open(context)
+    await sketch(first,'Cat',40)
+    const second=await open(context)
+    await add(second,'Bea',160)
+    await resting(first)
+    await first.keyboard.press('Escape')
+    await resting(first)
+    const download=first.waitForEvent('download')
+    await first.locator('#keepFile').click()
+    const file=await (await download).path()
+    await first.locator('#here').click()
+    await expect.poll(()=>shown(first)).toEqual(['Ann','Bea'])
+    // The file is the zoo that this tab was showing.
+    await first.locator('#save').click()
+    await first.locator('#file').setInputFiles(file)
+    await expect(first.locator('#contents')).toContainText('1 animal and 0 meals plus a drawing in progress')
+  })
+
+  test('a full browser says so and asks before leaving a zoo behind',async({context})=>{
+    const first=await open(context)
+    await begun(first)
+    await first.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}})
+    await sketch(first,'Cat',40)
+    await expect(first.locator('#toast')).toContainText('Autosave unavailable')
+    const second=await open(context)
+    await add(second,'Bea',160)
+    await resting(first)
+    await expect(first.locator('#awayNote')).toContainText('Save a file first')
+    await first.locator('#here').click()
+    await expect(first.locator('#awayNote')).toContainText('not saved yet')
+    // The tab keeps checking for room, and the question stays up meanwhile.
+    await first.waitForTimeout(3500)
+    await expect(first.locator('#awayNote')).toContainText('not saved yet')
+    await resting(first)
+    await first.locator('#here').click()
+    await expect.poll(()=>shown(first)).toEqual(['Ann','Bea'])
+  })
+})
+
+test('a last save that arrives after the turn is still picked up',async({context})=>{
+  await seed(context)
+  const first=await open(context)
+  await first.locator('.place').first().click()
+  await first.locator('.editAnimal').click()
+  await first.locator('#rename').evaluate((input:HTMLInputElement)=>{
+    input.value='Ann Marie';input.dispatchEvent(new Event('input',{bubbles:true}))
+  })
+  // Browsers pass on locks and storage separately. Here the zoo takes longer than the turn.
+  const second=await context.newPage()
+  await second.addInitScript(()=>{
+    const get=Storage.prototype.getItem,early=localStorage.getItem('game-studio:draw-zoo:v8')
+    Storage.prototype.getItem=function(k){return k.endsWith('v8')&&!(window as any).arrived?early:get.call(this,k)}
+    window.addEventListener('storage',e=>{if(e.key?.endsWith('v8')&&!(window as any).arrived)e.stopImmediatePropagation()},true)
+  })
+  await second.goto('/')
+  await resting(first)
+  await second.waitForTimeout(400)
+  expect(await shown(second)).toEqual(['Ann'])
+  await second.evaluate(()=>{
+    (window as any).arrived=true
+    window.dispatchEvent(new StorageEvent('storage',{key:'game-studio:draw-zoo:v8'}))
+  })
+  await expect.poll(()=>shown(second)).toEqual(['Ann Marie'])
+  await expect(second.locator('#panel')).toBeHidden()
+  expect((await stored(first)).checkpoints).toHaveLength(1)
+})
+
+test('a page that is closing saves nothing when its lock ends',async({context})=>{
+  await seed(context)
+  const page=await open(context)
+  await begun(page)
+  await page.locator('.place').first().click()
+  await page.locator('.editAnimal').click()
+  const name=await page.evaluate(async()=>{
+    const input=document.querySelector<HTMLInputElement>('#rename')!
+    input.value='Ann Marie';input.dispatchEvent(new Event('input',{bubbles:true}))
+    // Safari ends the lock of a closing page. Here the page hears that it is closing, then loses it.
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await navigator.locks.request('game-studio:draw-zoo:turn',{steal:true},()=>{})
+    await new Promise(done=>setTimeout(done,300))
+    return JSON.parse(JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!).states).latest.pens[0].animals[0].name
+  })
+  expect(name).toBe('Ann')
+})
+
+test('a tab that never hears about the next one still gives up its turn',async({context})=>{
+  await seed(context)
+  const first=await context.newPage()
+  // Asleep: no messages and no timers reach it. Only its lock can tell it.
+  await first.addInitScript(()=>{
+    const listen=window.addEventListener.bind(window)
+    window.addEventListener=((type:string,...rest:[any])=>{if(type!=='storage')listen(type,...rest)}) as typeof window.addEventListener
+    window.setInterval=(()=>0) as unknown as typeof setInterval
+  })
+  await first.goto('/')
+  await begun(first)
+  const second=await open(context)
+  await add(second,'Bea',40)
+  await resting(first)
+  await expect.poll(()=>stored(second)).toMatchObject({now:{names:['Ann','Bea']}})
+})
+
+test('a save that lands between another tab’s check and its save is found and kept',async({context})=>{
+  await seed(context,{locks:false})
+  const first=await open(context)
+  await sketch(first,'Cat',40)
+  await press(first,'#ready')
+  // The first tab sees storage as it was before the second tab opened, for one save.
+  await first.evaluate(()=>{
+    const past=new Map(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)]))
+    const get=Storage.prototype.getItem,set=Storage.prototype.setItem
+    window.addEventListener('storage',e=>{if((window as any).late!==2)e.stopImmediatePropagation()},true)
+    Storage.prototype.getItem=function(k){return (window as any).late===2?get.call(this,k):past.get(k)??null}
+    Storage.prototype.setItem=function(k,v){set.call(this,k,v);past.set(k,v)}
+  })
+  const second=await open(context)
+  await add(second,'Bea',160)
+  await first.evaluate(()=>document.querySelectorAll<HTMLElement>('.place')[2].click())
+  await first.evaluate(()=>{(window as any).late=2})
+  await expect.poll(()=>stored(second)).toMatchObject({now:{names:['Ann','Bea']}})
+  await expect.poll(()=>everywhere(second)).toEqual(new Set(['Ann','Bea','Cat']))
+  await second.close();await first.close()
+  const later=await open(context)
+  expect(await shown(later)).toEqual(['Ann','Bea'])
+})
+
+// These published games know nothing about turns. They save whatever they have. Both files are
+// unchanged copies of docs/index.html: previous-game at 5bfac5a and christmas-game at c222472.
+for(const game of ['previous-game','christmas-game'])test.describe('next to the '+game.replace('-',' '),()=>{
+  test('its keeper cannot undo a newer zoo, even after the new tab closes',async({context})=>{
+    await seed(context,{keeper:true})
+    const old=await open(context,'/'+game),page=await open(context)
+    await add(page,'Bea',40)
+    await sketch(page,'Reindeer',120)
+    await press(page,'#close')
+    await page.close()
+    for(let i=0;i<5;i++)await press(old,'#clock')
+    expect((await stored(old)).now.names).toEqual(['Ann'])
+    const later=await open(context)
+    expect(await shown(later)).toEqual(['Ann','Bea'])
+    await expect(later.locator('#task')).toContainText('Your drawing is waiting')
+    // Nothing in the old tab was new, so there is no second zoo to ask about.
+    await expect(later.locator('#panel')).toBeHidden()
+    // With both open, the newer zoo goes straight back on file.
+    await press(old,'#clock')
+    await expect.poll(()=>stored(later)).toMatchObject({now:{names:['Ann','Bea'],drawing:'Reindeer'}})
+  })
+
+  test('two different zoos are both kept, and the player can choose',async({context})=>{
+    await seed(context)
+    const old=await open(context,'/'+game),page=await open(context)
+    await add(page,'Bea',40)
+    await page.close()
+    await add(old,'Cat',160)
+    await old.close()
+    const later=await open(context)
+    expect(await shown(later)).toEqual(['Ann','Bea'])
+    await expect(later.locator('#title')).toHaveText('You have two zoos!')
+    await later.locator('#other').click()
+    await later.locator('.row',{hasText:'From another tab'}).getByRole('button',{name:'Restore'}).click()
+    await later.locator('#accept').click()
+    await expect.poll(()=>shown(later)).toEqual(['Ann','Cat'])
+    expect((await stored(later)).checkpoints.map(c=>c.names)).toContainEqual(['Ann','Bea'])
+  })
+
+  test('drawing there takes one checkpoint, not one for every line',async({context})=>{
+    await seed(context)
+    const old=await open(context,'/'+game),page=await open(context)
+    await add(page,'Bea',40)
+    await add(page,'Dee',100,2)
+    const before=(await stored(page)).checkpoints
+    expect(before).toHaveLength(3)
+    await sketch(old,'Cat',160)
+    for(const x of [200,240,280,320]){
+      await scribble(old,x)
+      // The newer zoo goes back on file each time.
+      await expect.poll(async()=>(await stored(page)).now.names).toEqual(['Ann','Bea','Dee'])
+    }
+    const {checkpoints}=await stored(page)
+    // All of the player's own checkpoints are still there.
+    expect(checkpoints).toHaveLength(4)
+    expect(checkpoints[0]).toMatchObject({names:['Ann'],drawing:'Cat'})
+    expect(checkpoints.slice(1)).toEqual(before)
+  })
+
+  test('playing on there and coming back carries on from it',async({context})=>{
+    await seed(context)
+    const page=await open(context)
+    await add(page,'Bea',40)
+    const old=await open(context,'/'+game)
+    await add(old,'Cat',160)
+    await old.close()
+    await page.bringToFront()
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    await expect.poll(()=>shown(page)).toEqual(['Ann','Bea','Cat'])
+    await expect(page.locator('#panel')).toBeHidden()
+  })
+})
