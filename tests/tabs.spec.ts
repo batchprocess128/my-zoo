@@ -243,6 +243,24 @@ test('a last save that arrives after the turn is still picked up',async({context
   expect((await stored(first)).checkpoints).toHaveLength(1)
 })
 
+test('a page that is closing saves nothing when its lock ends',async({context})=>{
+  await seed(context)
+  const page=await open(context)
+  await begun(page)
+  await page.locator('.place').first().click()
+  await page.locator('.editAnimal').click()
+  const name=await page.evaluate(async()=>{
+    const input=document.querySelector<HTMLInputElement>('#rename')!
+    input.value='Ann Marie';input.dispatchEvent(new Event('input',{bubbles:true}))
+    // Safari ends the lock of a closing page. Here the page hears that it is closing, then loses it.
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await navigator.locks.request('game-studio:draw-zoo:turn',{steal:true},()=>{})
+    await new Promise(done=>setTimeout(done,300))
+    return JSON.parse(JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!).states).latest.pens[0].animals[0].name
+  })
+  expect(name).toBe('Ann')
+})
+
 test('a tab that never hears about the next one still gives up its turn',async({context})=>{
   await seed(context)
   const first=await context.newPage()
