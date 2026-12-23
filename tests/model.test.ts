@@ -128,7 +128,7 @@ test('blocked autosaves are reported and the last good save survives a quota err
 import {templates} from '../src/zoo'
 import {tracing} from '../src/art'
 test('each guide is distinct, resumes with a draft and accepts old guide-only saves',()=>{
-  expect(new Set(templates.map(tracing)).size).toBe(31)
+  expect(new Set(templates.map(tracing)).size).toBe(37)
   for(const template of templates){
     const draft={art:sketch().art,name:'New friend',guide:true,template}
     expect(upgrade({...fresh(),draft})?.draft).toEqual(draft)
@@ -294,7 +294,7 @@ test('earlier zoo and new overnight drafts restore separately',()=>{
   for(const minutes of [-1,1440,4.5,'night'])expect(upgrade({...z,minutes})).toBeUndefined()
   expect(guideGroups.Classics).toHaveLength(8)
   expect(guideGroups.Fantasy).toHaveLength(3)
-  expect(new Set(templates).size).toBe(31)
+  expect(new Set(templates).size).toBe(37)
 })
 
 import { safePictures, pixelLimit } from '../src/zoo'
@@ -313,4 +313,86 @@ test('imported pictures need a PNG header and a reasonable size',()=>{
   const z=fresh();z.draft={name:'',art:header(12000,12000),guide:true}
   expect(safePictures(z)).toBe(false)
   expect(pixelLimit).toBeGreaterThan(900*450)
+})
+
+import { isFestive } from '../src/holiday'
+test('only December turns Christmas on by itself, and a choice always wins',()=>{
+  for(let month=0;month<12;month++){
+    const day=new Date(2026,month,15)
+    expect(isFestive(null,day)).toBe(month===11)
+    expect(isFestive('on',day)).toBe(true)
+    expect(isFestive('off',day)).toBe(false)
+  }
+  // The first and last moments of the month, in the player's own time zone.
+  expect(isFestive(null,new Date(2026,10,30,23,59))).toBe(false)
+  expect(isFestive(null,new Date(2026,11,1))).toBe(true)
+  expect(isFestive(null,new Date(2026,11,31,23,59))).toBe(true)
+  expect(isFestive(null,new Date(2027,0,1))).toBe(false)
+  expect(isFestive('unknown',new Date(2026,6,1))).toBe(false)
+})
+test('older saves gain the winter guides without losing anything',()=>{
+  const old=fresh()
+  old.pens.length=4
+  place(old,0,sketch())
+  const next=upgrade({...old,draft:{name:'Tusks',art:sketch().art,guide:true,template:'Walrus'}})!
+  expect(next.pens[0]).toEqual(old.pens[0])
+  expect(next.draft?.template).toBe('Walrus')
+  expect(guideGroups.Winter).toHaveLength(6)
+})
+
+import { newerGuides, portable } from '../src/zoo'
+// The guides that every published copy using the v8 save already knew. This list never grows.
+// If this test fails because you added a guide, add its name to `newerGuides` in src/zoo.ts.
+const firstGuides=['Crocodile','Fox','Stegosaurus','Frog','Owl','Toucan','Dragonfly','Butterfly','Giraffe',
+  'Elephant','Cat','Rabbit','Panda','Snake','Tortoise','Chameleon','Gecko','Penguin','Flamingo','Hummingbird',
+  'Bee','Ladybug','Seahorse','Octopus','Jellyfish','Manta ray','Axolotl','Crab','Sprout','Star puff','Cloud dragon']
+test('older copies of the game never meet a guide they would refuse',()=>{
+  expect(firstGuides).toHaveLength(31)
+  expect(templates.filter(t=>!firstGuides.includes(t))).toEqual([...newerGuides])
+  for(const template of templates)for(const guide of [true,false]){
+    const db=memory(),slot=zooSaves(db),z=fresh()
+    z.draft={art:sketch().art,name:'Half done',guide,template}
+    expect(slot.checkpoint(z)).toBe(true)
+    // The same drawing again is not a second checkpoint.
+    expect(slot.checkpoint(z)).toBe(true)
+    const states=JSON.parse(JSON.parse(db().getItem('game-studio:draw-zoo:v8')!).states)
+    for(const {draft} of [states.latest,...states.records.map((r:{zoo:unknown})=>r.zoo),portable(z)])
+      expect([undefined,...firstGuides]).toContain(draft.template)
+    const next=zooSaves(db)
+    expect(next.current()?.draft).toEqual(z.draft)
+    expect(next.history().map(r=>r.zoo.draft)).toEqual([z.draft])
+    expect(upgrade(JSON.parse(JSON.stringify(portable(z))))?.draft).toEqual(z.draft)
+  }
+})
+test('a winter drawing finds its guide again after an older copy saved it',()=>{
+  const art=sketch().art,open=(draft:object)=>upgrade({...fresh(),draft:{art,guide:false,...draft}})?.draft
+  expect(open({name:'Walrus'})).toEqual({name:'Walrus',art,guide:true,template:'Walrus'})
+  expect(open({name:'Mr Tusks'})).toEqual({name:'Mr Tusks',art,guide:false})
+  // The player moved to another guide in the older copy.
+  expect(open({name:'Walrus',template:'Crocodile'})).toMatchObject({guide:false,template:'Crocodile'})
+  // A guide from a later game, or a damaged note, costs the guide and never the zoo.
+  for(const newer of [{template:'Yeti',guide:true},{},null,'Walrus',7])
+    expect(open({name:'Mine',newer})).toEqual({name:'Mine',art,guide:false})
+})
+test('a full browser keeps the last good save when a winter drawing no longer fits',()=>{
+  const db=memory()
+  let room=Infinity
+  const slot=zooSaves(()=>({...db(),setItem:(k,v)=>{
+    if(v.length>room)throw Error('storage full')
+    db().setItem(k,v)
+  }}))
+  const z=fresh()
+  z.draft={art:sketch().art,name:'Reindeer',guide:true,template:'Reindeer'}
+  expect(slot.checkpoint(z)).toBe(true)
+  const good=db().getItem('game-studio:draw-zoo:v8')!
+  room=good.length-1
+  z.meals=1
+  // Autosave gives up checkpoints to make room, so the zoo itself still fits.
+  expect(slot.save(z)).toBe(true)
+  expect(slot.current()).toMatchObject({meals:1,draft:{template:'Reindeer'}})
+  const last=db().getItem('game-studio:draw-zoo:v8')!
+  room=10;z.meals=2
+  expect(slot.save(z)).toBe(false)
+  expect(slot.checkpoint(z)).toBe(false)
+  expect(db().getItem('game-studio:draw-zoo:v8')).toBe(last)
 })

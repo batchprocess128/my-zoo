@@ -130,7 +130,7 @@ h3{margin:20px 0 0}h3+.note{margin-top:5px}
  .bar{margin-bottom:8px}.paper{margin:9px auto}
  .palette{gap:6px}.colors{gap:4px}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}
 h1 .version{order:1}
 .version:after{content:"8";display:grid;place-items:center;font:900 .61em/1 system-ui;letter-spacing:0;background:#2c7863;color:white;border-radius:50%;width:1.48em;height:1.48em}
 .tracers{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;margin:0 0 12px}
@@ -204,12 +204,13 @@ dialog.draw h2{font-size:clamp(16px,3.4vw,24px)}
 #light,#fireflies{position:absolute;inset:0;z-index:1;pointer-events:none}
 #objects{z-index:2}
 #light{
+ --dawn-sky:255 222 99;--dawn-strength:.72;--dusk-sky:27 27 84;--deep-sky:11 26 81;
  background:
- radial-gradient(ellipse at 0 35%,rgb(255 222 99 / calc(.72 * var(--dawn))),transparent 68%),
+ radial-gradient(ellipse at 0 35%,rgb(var(--dawn-sky) / calc(var(--dawn-strength) * var(--dawn))),transparent 68%),
  radial-gradient(ellipse at 100% 52%,rgb(255 161 48 / calc(.8 * var(--dusk))),transparent 72%),
  linear-gradient(130deg,rgb(255 159 130 / calc(.27 * var(--dawn))),rgb(190 51 99 / calc(.38 * var(--dusk)))),
  radial-gradient(ellipse at 50% 0%,rgb(255 254 194 / calc(.26 * var(--noon))),transparent 74%),
- linear-gradient(rgb(27 27 84 / calc(.71 * var(--night))),rgb(11 26 81 / calc(.62 * var(--night))));
+ linear-gradient(rgb(var(--dusk-sky) / calc(.71 * var(--night))),rgb(var(--deep-sky) / calc(.62 * var(--night))));
 }
 #fireflies{opacity:var(--night);background:radial-gradient(ellipse at center,#fff1a441,transparent 27%),radial-gradient(ellipse at 81% 3%,#bee5ff44,transparent 42%);transition:opacity .6s}
 #fireflies i{position:absolute;width:clamp(2px,.38cqw,5px);aspect-ratio:1;background:#fffaca;box-shadow:0 0 5px 2px #ffdc5f,0 0 14px 6px #ffef8170;border-radius:50%;animation:glimmer 3.4s ease-in-out infinite alternate}
@@ -227,7 +228,7 @@ dialog.draw h2{font-size:clamp(16px,3.4vw,24px)}
 #clock[data-phase=Night] .moon{display:block}
 #clock:is([data-phase=Sunrise],[data-phase=Sunset]) .sun{transform:translateY(7px)}
 @container(max-width:950px){.stat small{display:none}.stat{padding:4px 7px;gap:4px}header{gap:7px}}
-@container(max-width:665px){header{flex-wrap:wrap}#stats{order:5;width:100%;justify-content:center}.stat small{display:inline;font-size:11px}#clock svg{width:29px}#clock strong{font-size:13px}#clock span{min-width:65px}#clock{gap:3px;padding:2px 6px}}
+@container(max-width:665px){header{flex-wrap:wrap}#stats{order:5;flex:1 1 72%;justify-content:center}#holiday{order:6}.stat small{display:inline;font-size:11px}#clock svg{width:29px}#clock strong{font-size:13px}#clock span{min-width:65px}#clock{gap:3px;padding:2px 6px}}
 @container(max-width:375px){#clock svg,.stat small{display:none}#clock{padding:2px 8px}header{gap:4px}}
 #categories{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
 #categories button{flex:auto;min-height:30px;font-size:13px;padding:5px 7px;border:0;box-shadow:none;background:#efe2bc}
@@ -236,4 +237,7 @@ dialog.draw h2{font-size:clamp(16px,3.4vw,24px)}
 .tracers button{overflow-wrap:anywhere;line-height:1.12}
 .tracers .mini{stroke-width:13}
 @media(max-width:760px){.tracers{grid-template-columns:repeat(3,minmax(0,1fr))}#categories button{font-size:12px;flex-basis:27%}}
+/* Room for long names such as Gingerbread on a small phone. */
+@media(max-width:400px){.tracers .mini{width:20%}}
+@media(max-width:350px){.tracers button{flex-direction:column}.tracers .mini{width:100%;height:20px}}
 .tracers .mini path[transform]{stroke-dasharray:none;stroke-width:7}

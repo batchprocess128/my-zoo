@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { templates } from '../src/zoo'
 test('a drawing becomes an animal, eats, gets a keeper and survives a reload', async ({page,hasTouch}) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -155,7 +156,7 @@ test('build on the last map, change the habitat and recover a checkpoint',async(
 test('choose a template, resume a drawing and build in the tundra',async({page})=>{
   await page.goto('/')
   await page.locator('#pencil').click()
-  await expect(page.locator('[data-template]')).toHaveCount(31)
+  await expect(page.locator('[data-template]')).toHaveCount(templates.length)
   await page.getByRole('button',{name:'Dragonfly',exact:true}).click()
   await expect(page.locator('#ready')).toBeDisabled()
   await page.locator('#pad').click()

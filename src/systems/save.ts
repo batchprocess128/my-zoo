@@ -21,7 +21,7 @@ export function saveSlot<T>(game: string, valid: (value: unknown) => value is T,
   }
 }
 
-import {upgrade,valid,type Zoo} from '../zoo'
+import {upgrade,valid,portable,traced,type Zoo} from '../zoo'
 
 type Checkpoint = {time:number; zoo:Zoo}
 
@@ -42,7 +42,7 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage){
           field==='art'||field==='voice'?data.media[value]:value)
         const records:Checkpoint[]=[]
         for(const record of (Array.isArray(states.records)?states.records:[]).slice(0,4)){
-          const zoo=source===key?valid(record?.zoo)?record.zoo:undefined:upgrade(record?.zoo)
+          const zoo=source===key?valid(record?.zoo)?traced(record.zoo):undefined:upgrade(record?.zoo)
           if(zoo&&Number.isFinite(record.time))records.push({time:record.time,zoo})
         }
         return {latest:upgrade(states.latest),records}
@@ -54,7 +54,8 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage){
     if(!valid(latest))return false
     while(records.length>=minimum){
       const ids=new Map<string,number>()
-      const states=JSON.stringify({latest,records},(field,value)=>{
+      const states=JSON.stringify({latest:portable(latest),
+        records:records.map(({time,zoo})=>({time,zoo:portable(zoo)}))},(field,value)=>{
         if((field!=='art'&&field!=='voice')||typeof value!=='string')return value
         if(!ids.has(value))ids.set(value,ids.size)
         return ids.get(value)

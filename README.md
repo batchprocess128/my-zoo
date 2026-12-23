@@ -15,10 +15,12 @@ Play in a modern browser with no account or installation. To play offline, downl
 
 A day lasts four minutes. Tap the clock to jump to noon, sunset, night or sunrise.
 
-<details>
-<summary>See all 31 guides, from crocodile to cloud dragon</summary>
+In December the zoo dresses up for Christmas, with snow, decorated homes and lights that come on at sunset. Tap the tree at the top to turn Christmas on or off at any time of year. The game remembers your choice in this browser, and your zoo stays the same either way.
 
-![The 31 animal outlines available in the drawing studio](docs/guides.png)
+<details>
+<summary>See all 37 guides, from crocodile to gingerbread creature</summary>
+
+![The 37 animal outlines available in the drawing studio](docs/guides.png)
 
 </details>
 

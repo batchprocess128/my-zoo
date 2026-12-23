@@ -5,10 +5,13 @@ export const guideGroups={
   Reptiles:['Snake','Tortoise','Chameleon','Gecko'],
   'Birds & bugs':['Penguin','Flamingo','Hummingbird','Bee','Ladybug'],
   Water:['Seahorse','Octopus','Jellyfish','Manta ray','Axolotl','Crab'],
-  Fantasy:['Sprout','Star puff','Cloud dragon']
+  Fantasy:['Sprout','Star puff','Cloud dragon'],
+  Winter:['Polar bear','Reindeer','Arctic hare','Snowy owl','Walrus','Gingerbread creature']
 } as const
 export const templates=Object.values(guideGroups).flat()
 export type Template = typeof templates[number]
+// Add every new guide here as well as to its group. See `portable` below.
+export const newerGuides:readonly Template[]=guideGroups.Winter
 export type Habitat = typeof habitats[number]
 export interface Animal {name:string; art:string; fed:number; size?:number; voice?:string}
 export const sizeOf=(a:Animal)=>a.size??100
@@ -51,6 +54,25 @@ export function valid(z:any):z is Zoo {
     (z.draft===undefined || (picture(z.draft)&&typeof z.draft.guide==='boolean'&&
       (z.draft.template===undefined||templates.includes(z.draft.template))&&z.pencil<spots.length))
 }
+// Copies of the game from before the Winter guides share this browser's save. They refuse a whole
+// zoo when its drawing names a guide they don't know, then write an earlier zoo over it.
+// So a drawing on a newer guide is stored as a free drawing, which every copy accepts, with a note
+// of its guide beside it. Use this for anything another copy of the game might read.
+export function portable(z:Zoo){
+  const {draft}=z
+  if(!draft?.template||!newerGuides.includes(draft.template))return z
+  const {template,guide,...rest}=draft
+  return {...z,draft:{...rest,guide:false,newer:{template,guide}}}
+}
+// Put the guide back. An older copy drops the note when it saves, but keeps the drawing's name,
+// which is the guide's name unless the player changed it. Such a drawing has no guide of its own.
+export function traced(z:Zoo):Zoo{
+  const draft=z.draft as (NonNullable<Zoo['draft']>&{newer?:{template?:unknown;guide?:unknown}})|undefined
+  if(!draft||draft.template)return z
+  const {newer,...rest}=draft
+  const template=newerGuides.find(t=>t===(newer?.template??draft.name))
+  return template?{...z,draft:{...rest,guide:newer?.guide!==false,template}}:z
+}
 // Never mutate an earlier save. Keep the original four or ten homes in their exact positions.
 export function upgrade(value:unknown):Zoo|undefined {
   if(!value || typeof value!=='object' || !('pens' in value) || !Array.isArray(value.pens))return
@@ -59,8 +81,9 @@ export function upgrade(value:unknown):Zoo|undefined {
     pens.forEach((p,i)=>{if(p?.kind==='Dunes')pens[i]={...p,kind:'Desert'}})
   }
   if(pens.length===4||pens.length===10)pens.push(...fresh().pens.slice(pens.length))
-  const z={...value,pens}
-  if(!valid(z))return
+  const stored={...value,pens}
+  if(!valid(stored))return
+  const z=traced(stored)
   // Copy only recognized game data into the new slot.
   return {minutes:z.minutes,pencil:z.pencil,meals:z.meals,pens:z.pens.map(p=>({
     kind:p.kind,keeper:p.keeper,animals:p.animals.map(({name,art,fed,size,voice})=>({name,art,fed,size,voice}))

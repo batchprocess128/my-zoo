@@ -1,0 +1,55 @@
+/* Christmas mode. Every layer is painted once and only fades or slides, so the browser can
+   animate it without redrawing the map. */
+.festive{position:absolute;pointer-events:none}
+.festive svg,.festive canvas{display:block}
+[data-holiday=off] .festive{display:none}
+#glow{inset:0;z-index:1;opacity:calc(2 * var(--night));transition:opacity .9s}
+/* The lights are off all day, so let the browser skip them once they have faded. */
+:is([data-phase=Morning],[data-phase=Noon],[data-phase=Afternoon]) #glow{visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+#glow canvas{position:absolute;inset:0;width:100%;height:100%}
+#glow canvas:nth-child(2){transform-origin:50% 40%;animation:aurora 9s ease-in-out infinite alternate}
+#glow canvas:nth-child(n+3){animation:twinkle 2.3s ease-in-out infinite alternate}
+#glow canvas:nth-child(4){animation-duration:3.3s;animation-delay:-1.6s}
+@keyframes twinkle{0%,25%{opacity:1}100%{opacity:.38}}
+@keyframes aurora{from{opacity:.55;transform:translateX(-.6%)}to{opacity:1;transform:translateX(.6%)}}
+/* Snow falls behind the animals, pencils and signs, so nothing to tap is ever covered. */
+.snow{inset:0 -6%;overflow:hidden;z-index:1;animation:sway 8s ease-in-out infinite alternate}
+.snow canvas{position:absolute;inset:0 auto auto 0;width:100%;height:200%;transform:translateY(-50%);animation:fall 38s linear infinite}
+.middle{animation-duration:6.4s;animation-delay:-3s}.middle canvas{animation-duration:24s}
+.near{animation-duration:5.2s;animation-delay:-1s;opacity:.8}.near canvas{animation-duration:15s}
+@keyframes fall{to{transform:none}}
+@keyframes sway{from{transform:translateX(-2.6%)}to{transform:translateX(2.6%)}}
+/* Let the drawing table have the whole processor. */
+body:has(dialog[open]) .festive,body:has(dialog[open]) .festive *{animation-play-state:paused}
+/* Snow makes sunrise pinker and the night a clearer blue. */
+[data-holiday=on] #light{--dawn-sky:255 190 138;--dawn-strength:.6;--dusk-sky:10 30 104;--deep-sky:6 28 92}
+/* A sleigh crosses the sky soon after dark. It waits above the hut when motion is reduced. */
+#sleigh{z-index:3;left:0;top:0;width:25%;opacity:0;transform:translate(151%,22%)}
+#sleigh{visibility:hidden}
+[data-phase=Night] #sleigh{visibility:visible;opacity:1;animation:fly 38s 1.4s linear infinite both}
+#sleigh svg{overflow:visible;animation:gallop .9s ease-in-out infinite alternate}
+@keyframes fly{
+ 0%{transform:translate(-115%,330%) rotate(-13deg)}
+ 14%{transform:translate(120%,120%) rotate(-9deg)}
+ 27%{transform:translate(310%,8%) rotate(-3deg)}
+ 34%,100%{transform:translate(440%,-90%) rotate(-12deg)}
+}
+@keyframes gallop{from{transform:translateY(-3%) rotate(-1.4deg)}to{transform:translateY(3%) rotate(1.4deg)}}
+
+/* A twinkling star on the clock hints that night is worth a visit. */
+[data-holiday=on] #clock{position:relative}
+[data-holiday=on] #clock:not([data-phase=Night]):after{content:'';position:absolute;top:-7px;right:-3px;width:20px;height:20px;background:#ffc93d;clip-path:polygon(50% 0,63% 34%,98% 36%,71% 58%,80% 92%,50% 73%,20% 92%,29% 58%,2% 36%,37% 34%);filter:drop-shadow(0 1px 0 #a8651a);animation:hint 1.8s ease-in-out infinite alternate}
+@keyframes hint{from{transform:scale(.8) rotate(-12deg)}to{transform:scale(1.08) rotate(10deg)}}
+#holiday svg{width:80%;overflow:visible}
+[data-holiday=on] #holiday svg{width:96%}
+#holiday{transition:background .3s}
+/* The button wears a candy cane ring while Christmas is on. */
+[data-holiday=on] #holiday{border:4px solid transparent;background:radial-gradient(#fffdf0,#ffe9b8) padding-box,repeating-linear-gradient(45deg,#d8323c 0 6px,#fff 6px 12px) border-box;box-shadow:0 0 0 1.5px #7d1f2b,0 3px #7d1f2b}
+[data-holiday=on]{background:radial-gradient(#ffffff2e 2.4px,transparent 3px) 0 0/46px 46px,radial-gradient(#ffffff1f 1.6px,transparent 2.2px) 23px 17px/46px 46px,linear-gradient(165deg,#1d5c4d,#0e3340)}
+[data-holiday=on] h1{color:#b3252f;text-shadow:0 1px #fff,0 2px 0 #f0c9a6}
+[data-holiday=on] #logo svg{overflow:visible}
+/* The version number becomes an ornament. */
+[data-holiday=on] .version{position:relative}
+[data-holiday=on] .version:after{background:radial-gradient(circle at 32% 28%,#ff9a8c 0 10%,#d8323c 34%,#a81f2c);text-shadow:none}
+[data-holiday=on] .version:before{content:'';position:absolute;left:50%;top:-.22em;width:.34em;height:.26em;margin-left:-.17em;background:#ffc93d;border:.05em solid #9a6414;border-radius:.08em .08em 0 0;z-index:1}
+[data-holiday=on] #fireflies{display:none}
