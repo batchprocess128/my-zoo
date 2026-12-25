@@ -382,6 +382,13 @@ test('offline release starts empty and draws without a server', async ({page}) =
   })
   await page.goto(new URL('../dist/My-Zoo.html', import.meta.url).href)
   await expect(page.locator('#phase')).toHaveText('Sunrise')
+  const icon=page.locator('link[rel="icon"]')
+  await expect(icon).toHaveAttribute('href', /^data:image\/svg\+xml,/)
+  await icon.evaluate(async (link:HTMLLinkElement)=>{
+    const image=new Image()
+    image.src=link.href
+    await image.decode()
+  })
   await expect(page.locator('.animal, #starter')).toHaveCount(0)
   await page.locator('#pencil').click()
   await expect(page.locator('#pad')).toBeVisible()

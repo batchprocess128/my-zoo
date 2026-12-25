@@ -15,7 +15,10 @@ const shell = page
   .replace('<html lang="en">', () => '<html lang="en">\n<!--\n' + read('LICENSE') + '-->')
   .replace(style, () => '<style>' + read('dist' + css[1]) + '</style>')
   .replace(script, '')
-ok(!/<(?:script|link|img)\b[^>]*(?:src|href)\s*=|<script\b[^>]*\bid=["']starter["']/i.test(shell), 'Unexpected external asset or embedded save')
+// Vite inlines the one tab icon. Keep rejecting all other asset links.
+const favicon = /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,[^"<>]+">/
+ok(favicon.test(shell), 'Expected an inline SVG favicon')
+ok(!/<(?:script|link|img)\b[^>]*(?:src|href)\s*=|<script\b[^>]*\bid=["']starter["']/i.test(shell.replace(favicon, '')), 'Unexpected external asset or embedded save')
 // Let the page run only this script and never contact a server.
 const hash = createHash('sha256').update(code).digest('base64')
 const policy = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'`
