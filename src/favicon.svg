@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="water" x1=".2" y1="0" x2=".6" y2="1">
+      <stop stop-color="#5d999f"/><stop offset=".45" stop-color="#2e5965"/>
+      <stop offset=".7" stop-color="#4d9996"/><stop offset="1" stop-color="#287b93"/>
+    </linearGradient>
+    <radialGradient id="gold" cx=".7" cy=".47" r=".7">
+      <stop stop-color="#ffe2a2"/><stop offset=".75" stop-color="#f5a526"/><stop offset="1" stop-color="#e38524"/>
+    </radialGradient>
+    <radialGradient id="pink" cx=".36" cy=".6" r=".72">
+      <stop stop-color="#fa9896"/><stop offset=".6" stop-color="#da6477"/><stop offset="1" stop-color="#965879"/>
+    </radialGradient>
+    <filter id="wash" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".19" numOctaves="4" seed="17" result="paper"/>
+      <feDisplacementMap in="SourceGraphic" in2="paper" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="paint"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="5"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComposite in2="paint" operator="in"/>
+      <feComposite in2="paint" operator="arithmetic" k2=".14" k3=".86"/>
+    </filter>
+  </defs>
+  <g filter="url(#wash)" stroke-linejoin="round">
+    <rect x="1" y="1" width="98" height="98" rx="17" fill="url(#water)"/>
+    <path fill="#135b6a" opacity=".6" d="M64 2Q80 7 89 3L95 9L83 7L89 12ZM3 40L17 45L30 42L26 40L50 47L36 50L17 49L2 53ZM6 91L26 94L35 89L59 92L46 95L80 95Q46 100 16 98Z"/>
+    <path fill="#c0e0d6" opacity=".58" d="M3 23L9 8L22 2L47 1L41 6ZM19 45L27 27L61 43L52 43L59 47L36 40ZM4 66L15 61L39 63L62 56L54 65L8 75Z"/>
+    <path fill="#1d716e" opacity=".75" d="M1 52L10 55L28 49L25 53L52 50L74 56L98 47L98 56L82 59L49 56L37 60L19 57L1 64Z"/>
+    <path fill="none" stroke="#fff8df" stroke-width="1.6" opacity=".82" d="M1 48Q12 58 23 51T48 51T71 51T99 49"/>
+    <path fill="#184c4e" d="M16 51Q22 44 22 51L18 55ZM35 51Q38 43 41 48L40 51ZM61 53Q66 45 68 51L66 54ZM84 52Q87 44 90 48L89 52Z"/>
+    <g stroke="#fff5dc" stroke-width="2.25">
+      <path fill="url(#gold)" d="M10 22C0 10 3 1 13 4Q19 5 26 14C42 6 69 2 85 10C104 20 95 45 76 46C58 47 56 35 43 31Q34 28 26 28C20 39 10 48 5 42Q0 37 10 22Z"/>
+      <path fill="url(#pink)" d="M81 73C86 59 97 58 97 68Q96 74 88 78Q99 84 96 91Q89 98 80 82C67 88 58 82 43 89C24 98 4 95 4 79C3 66 15 59 30 62C43 64 54 72 65 68Q74 65 81 73Z"/>
+    </g>
+    <path fill="#d87822" opacity=".66" d="M10 22Q18 15 26 14L14 21L26 28L14 27L7 40L10 29L4 37ZM6 9L14 19L10 10L19 16L12 5Z"/>
+    <path fill="#b35b39" opacity=".75" d="M34 16C36 12 47 17 51 15L65 18Q71 22 65 24L33 20Z"/>
+    <path fill="#994262" opacity=".58" d="M8 71L19 63L25 70L20 73ZM39 90Q34 81 48 78L68 76L56 80L43 81ZM82 75L93 66L87 76L96 87L82 81Z"/>
+    <path fill="#f8ca90" opacity=".82" d="M39 80Q42 74 60 75L67 77Q58 76 39 80"/>
+    <g fill="#b08b19" stroke="#ffebbd" stroke-width=".9">
+      <circle cx="34" cy="26" r="3.1"/><circle cx="56" cy="11" r="2.7"/>
+      <circle cx="73" cy="16" r="3.3"/><circle cx="59" cy="33" r="2.8"/><circle cx="74" cy="36" r="3.2"/>
+      <circle cx="25" cy="89" r="3.4"/><circle cx="39" cy="69" r="2.7"/>
+      <circle cx="60" cy="82" r="2.8"/><circle cx="70" cy="73" r="2.6"/><circle cx="76" cy="80" r="2.1"/>
+    </g>
+    <path fill="#fffae9" stroke="#b75b3e" stroke-width="1.2" d="M94 18C84 13 80 26 89 26L96 25ZM94 30Q82 29 84 36L87 40Q92 37 94 30ZM7 69Q19 69 15 77L4 76ZM4 80Q18 79 14 87L8 89Z"/>
+    <g fill="#182330">
+      <circle cx="90" cy="22" r="3.2"/><circle cx="89" cy="34" r="3.1"/>
+      <circle cx="10" cy="73" r="3"/><circle cx="10" cy="84" r="3"/>
+    </g>
+  </g>
+</svg>
