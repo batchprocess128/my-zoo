@@ -1,14 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <circle cx="31" cy="32" r="31" fill="#ffce32"/>
-  <path fill="#103f3c" d="M2 43C6 35 2 8 23 8Q36 8 40 23L44 60A31 31 0 0 1 2 43"/>
-  <path fill="#fff9d8" d="M14 27C14 13 32 10 37 22L45 59Q39 63 29 63C31 47 14 43 14 27"/>
-  <path fill="#103f3c" d="M34 16C56 13 67 26 63 45Q62 48 59 45C54 40 46 44 39 41Q31 38 32 31Z"/>
-  <path fill="#ff5538" d="M35 18C53 16 64 26 61 43C50 37 31 46 35 18"/>
-  <path fill="#ff9819" d="M35 18Q50 16 56 24Q53 30 54 35L36 33Q33 27 35 18"/>
-  <path fill="#103f3c" d="M34 29Q43 34 54 32Q45 38 34 34Z"/>
-  <circle cx="23" cy="26" r="5.7" fill="#103f3c"/>
-  <circle cx="25.5" cy="24" r="1.6" fill="white"/>
-  <path fill="#00ad83" d="M1 39Q24 38 29 63Q7 60 1 39"/>
-  <path fill="#087b59" d="M25 63Q37 42 59 46Q49 65 25 63"/>
-  <path fill="#8ad833" d="M30 63Q42 50 59 46Q49 64 30 63"/>
+  <defs>
+    <radialGradient id="sun" cx="42%" cy="46%" r="55%">
+      <stop stop-color="#ffda72"/><stop offset=".85" stop-color="#f9bf49"/><stop offset="1" stop-color="#e99436"/>
+    </radialGradient>
+    <linearGradient id="plume" x2=".4" y2="1">
+      <stop stop-color="#26687a"/><stop offset=".4" stop-color="#113b54"/><stop offset="1" stop-color="#368d87"/>
+    </linearGradient>
+    <radialGradient id="rose" cx="66%" cy="45%" r="60%">
+      <stop stop-color="#fab493"/><stop offset=".72" stop-color="#d96365"/><stop offset="1" stop-color="#ab4958"/>
+    </radialGradient>
+    <linearGradient id="leaf" x2=".8" y2=".4">
+      <stop stop-color="#196372"/><stop offset=".6" stop-color="#32928c"/><stop offset="1" stop-color="#7ac4ad"/>
+    </linearGradient>
+    <filter id="wash" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".23" numOctaves="4" seed="17" result="paper"/>
+      <feDisplacementMap in="SourceGraphic" in2="paper" scale="2.2" xChannelSelector="R" yChannelSelector="G" result="paint"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="3" seed="5"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComposite in2="paint" operator="in"/>
+      <feComposite in2="paint" operator="arithmetic" k2=".19" k3=".81"/>
+    </filter>
+  </defs>
+  <g filter="url(#wash)">
+    <path fill="#fff8e9" d="M1 33C1 14 14 1 31 1Q62 2 62 32C62 49 49 63 30 63Q1 60 1 33"/>
+    <path fill="url(#sun)" d="M1 37C-1 19 12 2 29 1Q43 0 52 10L51 11Q62 19 61 35L55 48L5 43Z"/>
+    <path fill="#ffedb7" opacity=".55" d="M8 15Q16 2 32 2L30 4L39 5L23 7L16 12Z"/>
+    <path fill="url(#plume)" d="M2 42C6 35 1 9 22 8Q35 7 40 22L44 59Q14 71 2 42"/>
+    <path fill="#6aaead" opacity=".45" d="M5 32Q4 16 15 12L13 17L19 15Q8 29 12 38L5 35Z"/>
+    <path fill="#fff9eb" d="M13 27C14 13 30 10 37 22L46 56L28 63C31 47 13 44 13 27"/>
+    <path fill="#f1c379" opacity=".42" d="M17 37Q25 43 33 38L31 42L40 44L30 56Q27 46 17 37"/>
+    <path fill="url(#rose)" stroke="#853f45" stroke-width="1.2" d="M34 16C55 13 67 26 62 45C53 39 40 45 34 36Q31 30 34 16Z"/>
+    <path fill="url(#sun)" d="M35 17Q48 15 56 24L54 27Q52 30 53 35L35 32Q33 26 35 17"/>
+    <path fill="#fff6df" opacity=".85" d="M35 17Q48 15 56 24L53 23L54 25Q47 18 38 19L37 22Z"/>
+    <path fill="#402d38" d="M33 29Q43 35 55 31Q46 39 34 34Z"/>
+    <path fill="#162e38" d="M17 26Q18 20 23 20C31 20 31 31 23 32Q17 32 17 26"/>
+    <circle cx="25" cy="24" r="1.7" fill="white"/>
+    <path fill="url(#leaf)" d="M0 38Q20 37 28 63Q7 60 0 38M29 63Q38 42 59 46Q47 65 29 63"/>
+    <path fill="#145562" opacity=".58" d="M1 40Q13 52 23 54L28 63Q8 59 1 40M31 62L45 52L42 56L55 51Q48 63 31 62"/>
+    <path fill="#fff9eb" opacity=".8" d="M5 42Q18 48 24 58L16 51L16 52ZM32 60Q43 49 55 48L45 52L48 52Z"/>
+    <path fill="#c67629" opacity=".44" d="M35 24L38 26L41 25L47 29L53 28L52 32Q42 34 35 30Z"/>
+    <path fill="#e8a21a" stroke="#fff4ba" stroke-width=".5" d="M42 22Q46 21 46 24Q45 26 42 25Q40 24 42 22M48 24Q51 23 50 26Q47 27 48 24"/>
+    <path fill="#fff4dd" opacity=".52" d="M56 26Q62 31 60 40L58 34L57 35Z"/>
+  </g>
 </svg>
