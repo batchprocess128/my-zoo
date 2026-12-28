@@ -2,9 +2,9 @@
 
 Find the sparkling pencil, draw a creature, and watch it walk around its new home. A saltwater crocodile can live beside a cloud dragon. You decide what they look like and how they sound.
 
-**[Play My Zoo](https://batchprocess128.github.io/my-zoo/)** · [Download My-Zoo.html](https://github.com/batchprocess128/my-zoo/releases/latest/download/My-Zoo.html) · [Browse the drawing guides](docs/guides.png) · [Contribute](CONTRIBUTING.md)
+**[Play My Zoo](https://zoo.patchygrass.com/)** · [Download My-Zoo.html](https://github.com/batchprocess128/my-zoo/releases/latest/download/My-Zoo.html) · [Browse the drawing guides](docs/guides.png) · [Contribute](CONTRIBUTING.md)
 
-Play in a modern browser with no account or installation. To play offline, download the HTML file and open it in your browser. Use **Save a file** and **Load a file** to move your zoo between the two versions.
+Play in a modern browser with no account or installation. If you started on [GitHub Pages](https://batchprocess128.github.io/my-zoo/), you can keep playing there. Each site saves separately. To bring your zoo to Patchy Grass, choose **Save a file** on GitHub Pages, then **Load a file** on Patchy Grass. For offline play, download the HTML file and open it in your browser.
 
 ## Your first animal
 

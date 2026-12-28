@@ -1,0 +1,7 @@
+// The custom domain stays attached in the dashboard. No DNS permissions needed.
+{
+  "name": "my-zoo",
+  "compatibility_date": "2026-12-28",
+  "send_metrics": false,
+  "assets": { "directory": "./site" }
+}
