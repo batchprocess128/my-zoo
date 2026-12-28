@@ -4,7 +4,9 @@ test('a drawing becomes an animal, eats, gets a keeper and survives a reload', a
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
+  await expect(page).toHaveTitle('My Zoo')
   await expect(page.getByRole('heading')).toHaveText('My Zoo')
+  await expect(page.locator('h1 .version')).toHaveCount(0)
   await expect(page.locator('.animal')).toHaveCount(0)
   await page.locator('#pencil').click()
   const pad=page.locator('#pad')

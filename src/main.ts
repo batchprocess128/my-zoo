@@ -160,8 +160,6 @@ panel.oncancel=e=>{e.preventDefault();close()}
 el('save').innerHTML=saveIcon
 el('holiday').innerHTML=holidayTree
 decorate()
-document.title='My Zoo 8 · Sunrise to starlight'
-el('logo').insertAdjacentHTML('afterend','<i class="version" aria-hidden="true"></i>')
 function draw(){
   quiet()
   pending=undefined

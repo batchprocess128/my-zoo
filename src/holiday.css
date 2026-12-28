@@ -48,8 +48,5 @@ body:has(dialog[open]) .festive,body:has(dialog[open]) .festive *{animation-play
 [data-holiday=on]{background:radial-gradient(#ffffff2e 2.4px,transparent 3px) 0 0/46px 46px,radial-gradient(#ffffff1f 1.6px,transparent 2.2px) 23px 17px/46px 46px,linear-gradient(165deg,#1d5c4d,#0e3340)}
 [data-holiday=on] h1{color:#b3252f;text-shadow:0 1px #fff,0 2px 0 #f0c9a6}
 [data-holiday=on] #logo svg{overflow:visible}
-/* The version number becomes an ornament. */
-[data-holiday=on] .version{position:relative}
-[data-holiday=on] .version:after{background:radial-gradient(circle at 32% 28%,#ff9a8c 0 10%,#d8323c 34%,#a81f2c);text-shadow:none}
-[data-holiday=on] .version:before{content:'';position:absolute;left:50%;top:-.22em;width:.34em;height:.26em;margin-left:-.17em;background:#ffc93d;border:.05em solid #9a6414;border-radius:.08em .08em 0 0;z-index:1}
+[data-holiday=on] h1:after{content:'';width:.9em;height:.9em;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ff9a8c 0 10%,#d8323c 34%,#a81f2c);box-shadow:0 -.49em 0 -.28em #ffc93d}
 [data-holiday=on] #fireflies{display:none}
