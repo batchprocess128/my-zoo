@@ -1,0 +1,47 @@
+name: Sync Patchy Grass
+on:
+  push:
+    branches: [main]
+    paths: [docs/index.html]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.repository == 'batchprocess128/my-zoo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: cloudflare
+      url: https://zoo.patchygrass.com/
+    concurrency:
+      group: patchy-grass-production
+      cancel-in-progress: false
+    steps:
+      # A rerun should always sync the current release, even from an older run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Wait for GitHub Pages to serve the release
+        run: bash cloudflare/verify.sh https://batchprocess128.github.io/my-zoo/
+      - name: Stage only the released game and its headers
+        run: |
+          mkdir cloudflare/site
+          cp docs/index.html cloudflare/_headers cloudflare/site/
+      - name: Publish to the existing my-zoo Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          ./node_modules/.bin/wrangler deploy --config cloudflare/wrangler.jsonc
+      - name: Verify the public Patchy Grass game
+        run: bash cloudflare/verify.sh https://zoo.patchygrass.com/
