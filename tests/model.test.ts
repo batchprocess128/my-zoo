@@ -396,3 +396,125 @@ test('a full browser keeps the last good save when a winter drawing no longer fi
   expect(slot.checkpoint(z)).toBe(false)
   expect(db().getItem('game-studio:draw-zoo:v8')).toBe(last)
 })
+
+import { holds, type Zoo } from '../src/zoo'
+const picture=(n:number)=>'data:image/png;base64,'+btoa('picture '+n)
+const names=(z:Zoo)=>z.pens.flatMap(p=>p.animals.map(a=>a.name))
+const everything=(db:()=>Pick<Storage,'getItem'>)=>{
+  const {latest,records}=JSON.parse(JSON.parse(db().getItem('game-studio:draw-zoo:v8')!).states)
+  return new Set([latest,...records.map((r:{zoo:Zoo})=>r.zoo)].flatMap(z=>[...names(z),...z.draft?[z.draft.name]:[]]))
+}
+function world(){
+  const z=fresh()
+  z.pens.forEach(p=>p.kind='Meadow')
+  return z
+}
+test('a zoo holds another only when nothing a player made is missing',()=>{
+  const a=world();place(a,0,{...sketch(),name:'Ann'});a.pens[0].keeper=true
+  const b=upgrade(a)!
+  expect(holds(a,b)&&holds(b,a)).toBe(true)
+  a.meals=9;a.minutes=5;a.pens[0].animals[0].fed=7
+  expect(holds(b,a)).toBe(true)
+  const lose:((z:Zoo)=>void)[]=[z=>{z.pens[0].animals[0].name='Bo'},z=>{z.pens[0].animals[0].size=50},
+    z=>{z.pens[0].animals[0].voice='data:audio/mp4;base64,YQ=='},z=>{z.pens[0].animals[0].art=picture(1)},
+    z=>{z.pens[0].keeper=false},z=>{z.pens[1].kind='Arctic'},z=>{z.pens[0].animals=[]}]
+  for(const change of lose){const c=upgrade(a)!;change(c);expect(holds(c,a)).toBe(false)}
+  a.draft={name:'Half',art:picture(2),guide:false}
+  expect(holds(b,a)).toBe(false)
+  expect(holds(a,b)).toBe(true)
+})
+// Turns stop two tabs from saving at once. This is what happens if that ever fails.
+test('tabs that ignore turns and save in any order still keep every animal and drawing',()=>{
+  for(let seed=1;seed<=60;seed++){
+    let n=seed
+    const random=()=>(n=n*16807%2147483647)/2147483647
+    const db=memory(),made=new Set(['Ann']),first=world()
+    place(first,0,{...sketch(),name:'Ann'})
+    zooSaves(db).save(first)
+    const tabs=Array.from({length:2},(_,i)=>{const slot=zooSaves(db);return {i,slot,zoo:slot.current()!,count:0}})
+    for(let step=0;step<40;step++){
+      const tab=tabs[Math.floor(random()*2)],what=random()
+      if(what<.35&&tab.count<8){
+        const name='T'+tab.i+'-'+tab.count++
+        place(tab.zoo,2+tab.i*4+Math.floor(tab.count/3),{...sketch(),name,art:picture(step)})
+        made.add(name)
+        expect(tab.slot.save(tab.zoo)&&tab.slot.checkpoint(tab.zoo)).toBe(true)
+      }else{
+        if(what<.6)tab.zoo.draft={name:'Drawing '+tab.i,art:picture(1000+step),guide:false}
+        tab.zoo.meals++
+        expect(tab.slot.save(tab.zoo)).toBe(true)
+        if(tab.zoo.draft)expect(everything(db)).toContain('Drawing '+tab.i)
+      }
+      for(const name of made)expect(everything(db),`seed ${seed}, step ${step}`).toContain(name)
+    }
+  }
+})
+test('a save lost to a write at the same moment is noticed and put back by either tab',()=>{
+  const db=memory(),z=world()
+  place(z,0,{...sketch(),name:'Ann'})
+  zooSaves(db).save(z)
+  const before=db().getItem('game-studio:draw-zoo:v8')!
+  let late=false
+  const a=zooSaves(db),b=zooSaves(()=>({...db(),getItem:(k:string)=>late&&k.endsWith('v8')?before:db().getItem(k)}))
+  const mine=a.current()!,yours=b.current()!
+  place(mine,1,{...sketch(),name:'Bea'});place(yours,2,{...sketch(),name:'Cat'})
+  a.save(mine);late=true;b.save(yours);late=false
+  expect(everything(db)).toEqual(new Set(['Ann','Cat']))
+  expect([a.displaced(),a.kept(mine),b.kept(yours)]).toEqual([true,false,true])
+  // The other tab can add its zoo without the turn, and the one with the turn keeps it.
+  expect(a.keep(mine)).toBe(true)
+  expect(a.kept(mine)).toBe(true)
+  expect(names(b.current()!)).toEqual(['Ann','Cat'])
+  yours.meals++;b.save(yours)
+  expect(everything(db)).toEqual(new Set(['Ann','Bea','Cat']))
+})
+test('another zoo outlasts automatic checkpoints until the player has all of it',()=>{
+  const db=memory(),z=world()
+  zooSaves(db).save(z)
+  let news=0
+  const a=zooSaves(db,{playing:()=>true,found:()=>news++}),b=zooSaves(db)
+  const mine=a.current()!,yours=b.current()!
+  place(yours,1,{...sketch(),name:'Cat'});b.save(yours)
+  for(let i=0;i<7;i++){place(mine,4+i,{...sketch(),name:'M'+i,art:picture(i)});a.checkpoint(mine)}
+  expect(news).toBe(1)
+  expect(a.history()).toHaveLength(4)
+  const other=a.history().find(r=>r.other)!
+  expect(names(other.zoo)).toEqual(['Cat'])
+  a.checkpoint(mine)
+  const next=other.zoo
+  a.save(next)
+  expect(a.history().some(r=>r.other)).toBe(false)
+  for(let i=0;i<5;i++){next.meals++;a.checkpoint(next)}
+  expect(a.history().map(r=>names(r.zoo))).toEqual([['Cat'],['Cat'],['Cat'],['Cat']])
+})
+test('with no room for both zoos, the save fails out loud and the file stays as it was',()=>{
+  const db=memory(),z=world()
+  let room=Infinity
+  const small=()=>({...db(),setItem:(k:string,v:string)=>{if(v.length>room)throw Error('full');db().setItem(k,v)}})
+  zooSaves(db).save(z)
+  const a=zooSaves(small),b=zooSaves(db),mine=a.current()!,yours=b.current()!
+  place(yours,1,{...sketch(),name:'Cat',art:picture(1).padEnd(900,'A')});b.save(yours)
+  place(mine,2,{...sketch(),name:'Bea',art:picture(2).padEnd(900,'A')})
+  const file=db().getItem('game-studio:draw-zoo:v8')!
+  room=file.length+100
+  expect(a.save(mine)).toBe(false)
+  expect(a.checkpoint(mine)).toBe(false)
+  expect(a.keep(mine)).toBe(false)
+  expect(db().getItem('game-studio:draw-zoo:v8')).toBe(file)
+  room=Infinity
+  expect(a.save(mine)).toBe(true)
+  expect(everything(db)).toEqual(new Set(['Cat','Bea']))
+})
+test('pictures and sounds are stored once, and the spare zoo is the first to go when space is short',()=>{
+  const db=memory(),z=world(),art=picture(5).padEnd(5000,'A'),voice='data:audio/mp4;base64,'+'YWJj'.repeat(900)
+  let room=Infinity
+  const slot=zooSaves(()=>({...db(),setItem:(k,v)=>{if(v.length>room)throw Error('full');db().setItem(k,v)}}))
+  place(z,0,{...sketch(),art,voice});slot.checkpoint(z);z.meals++;slot.save(z)
+  const file=db().getItem('game-studio:draw-zoo:v8')!
+  expect(file.split(art)).toHaveLength(2)
+  expect(file.split(voice)).toHaveLength(2)
+  room=file.length-1;z.meals++
+  expect(slot.save(z)).toBe(true)
+  expect(slot.history()).toHaveLength(1)
+  expect(db().getItem('game-studio:draw-zoo:v8')).not.toContain('own')
+})

@@ -28,7 +28,9 @@ const stored=(page:Page)=>page.evaluate(()=>{
   const {media,states}=JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!)
   const {latest,records}=JSON.parse(states,(field,value)=>field==='art'||field==='voice'?media[value]:value)
   const {draft,pens,pencil,meals}=latest
-  return {pens,pencil,meals,records,drawing:{name:draft?.name,art:draft?.art}}
+  // This game keeps a spare of the current zoo in the first checkpoint. It is not the player's.
+  const checkpoints=records.filter((r:any)=>r.zoo.own!==true).map(({time,zoo:{own,...zoo}}:any)=>({time,zoo}))
+  return {pens,pencil,meals,records:checkpoints,drawing:{name:draft?.name,art:draft?.art}}
 })
 async function startDrawing(page:Page,guide:string,group='Winter'){
   await page.locator('#pencil').click()
