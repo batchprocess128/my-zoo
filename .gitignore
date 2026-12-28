@@ -11,3 +11,7 @@ My-Zoo*.html
 *.webm
 *.m4a
 *.ogg
+
+# Staged Cloudflare assets and Wrangler cache
+cloudflare/site/
+.wrangler/
