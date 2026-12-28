@@ -413,11 +413,23 @@ for(const game of ['previous-game','christmas-game'])test.describe('next to the 
       // The newer zoo goes back on file each time.
       await expect.poll(async()=>(await stored(page)).now.names).toEqual(['Ann','Bea','Dee'])
     }
-    const {checkpoints}=await stored(page)
+    // Quick lines as well. The old tab then saves again before it hears what this one saved.
+    await old.evaluate(async()=>{
+      const pad=document.querySelector<HTMLCanvasElement>('#pad')!,box=pad.getBoundingClientRect()
+      for(let i=0;i<24;i++){
+        for(const [type,x] of [['pointerdown',40+i*9],['pointermove',70+i*9],['pointerup',70+i*9]] as const)
+          pad.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,bubbles:true,clientX:box.left+x,clientY:box.top+30+i*5}))
+        await new Promise(done=>setTimeout(done,[2,8,20,45][i%4]))
+      }
+    })
     // All of the player's own checkpoints are still there.
-    expect(checkpoints).toHaveLength(4)
-    expect(checkpoints[0]).toMatchObject({names:['Ann'],drawing:'Cat'})
-    expect(checkpoints.slice(1)).toEqual(before)
+    await expect(async()=>{
+      const {now,checkpoints}=await stored(page)
+      expect(now.names).toEqual(['Ann','Bea','Dee'])
+      expect(checkpoints).toHaveLength(4)
+      expect(checkpoints[0]).toMatchObject({names:['Ann'],drawing:'Cat'})
+      expect(checkpoints.slice(1)).toEqual(before)
+    }).toPass({timeout:5000})
   })
 
   // A checkpoint restored there is saved to a file whole, with anything this game had tucked inside it.

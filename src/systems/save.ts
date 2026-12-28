@@ -178,12 +178,16 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
     if(!valid(latest))return
     records=records.slice()
     const before=[key,notesKey].map(k=>{try{return db().getItem(k)}catch{return null}})
+    // An older copy may save again before it hears of this save, and bring back a checkpoint that this one
+    // replaces. So the notes remember a few more labels than there are checkpoints.
+    const labels=Object.entries(read(notesKey)?.others??{}).slice(-8)
     // The browser counts everything together, so make room in the notes if the new zoo needs it.
     const both=(file:string,notes:string)=>(store(notesKey,notes)&&store(key,file))||
       (store(notesKey,'')&&store(key,file)&&store(notesKey,notes))
     for(;;){
       const newest=records[0],others=Object.fromEntries(records.filter(r=>r.other).map(r=>[r.time,r.other]))
-      const notes={time:newest?.time??Date.now(),by:sign.by,others,held:waits},zoo=portable(mine??latest)
+      const gone=Object.fromEntries(labels.filter(([time])=>!records.some(r=>r.time===Number(time))))
+      const notes={time:newest?.time??Date.now(),by:sign.by,others:{...gone,...others},held:waits},zoo=portable(mine??latest)
       const file=(zoo:Zoo,apart?:true)=>{
         const ids=new Map<string,number>()
         const states=JSON.stringify({latest:portable(zoo),

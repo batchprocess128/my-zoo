@@ -577,6 +577,26 @@ test('the spare zoo and the label of another tab come back after an older copy s
   expect(next.history()).toEqual(history)
   expect(next.history().filter(r=>r.other).map(r=>names(r.zoo))).toEqual([['Ann','Cat']])
 })
+test('an older copy that saves twice before it hears from this tab still takes one checkpoint',()=>{
+  const db=memory(),z=world(),slot=zooSaves(db)
+  for(const [i,name] of ['Ann','Bea','Dee'].entries()){place(z,i,{...sketch(),name,art:picture(i+1)});slot.checkpoint(z)}
+  const mine=slot.history(),line=(n:number)=>olderCopy(db,zoo=>{
+    zoo.pens[1].animals=[];zoo.pens[2].animals=[];zoo.pencil=1;zoo.draft={name:'Cat',art:picture(10+n),guide:false}
+  })
+  line(1);slot.save(z)
+  for(let n=2;n<12;n++){
+    // Both of its saves start from the same file. The second one lands after this tab's answer to the first.
+    const start=db().getItem(mainKey)!
+    line(n);slot.save(z)
+    db().setItem(mainKey,start);line(n+100);slot.save(z)
+    const history=slot.history()
+    expect(history.map(r=>r.other)).toEqual(['older',undefined,undefined,undefined])
+    expect(history[0].zoo.draft!.art).toBe(picture(110+n))
+    expect(history.slice(1)).toEqual(mine)
+  }
+  // The labels of checkpoints that are gone don't pile up.
+  expect(db().getItem(notesKey)!.match(/"older"/g)!.length).toBeLessThan(12)
+})
 test('the spare zoo lasts as long as the newest checkpoint, and then rolls off',()=>{
   // Ann has a picture and a sound in every checkpoint. Her new name is only in the zoo on screen.
   const start=(checkpoints:number,length=0)=>{
