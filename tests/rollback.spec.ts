@@ -38,9 +38,17 @@ async function store(page:Page,items:Record<string,string>={}){
 type Drawing={name:string;art:string;guide?:boolean;template?:string;newer?:unknown}
 type Saved={drawing?:Drawing;[part:string]:unknown}
 type Everything=Saved&{checkpoints:(Saved&{time:string})[]}
+// A game may start with a question, such as what to do about a second zoo. Close it first. Nothing is chosen yet, so
+// whatever it asks about still counts as a change.
+async function openSaves(page:Page){
+  await expect(async()=>{
+    if(await page.locator('#panel').isVisible())await page.locator('#close').click({timeout:1000})
+    await page.locator('#save').click({timeout:1000})
+  }).toPass({timeout:10000})
+}
 // All of what a player gets from "Save a file". Opening that window also makes any copy of the game save.
 async function saveFile(page:Page){
-  await page.locator('#save').click()
+  await openSaves(page)
   const download=page.waitForEvent('download')
   await page.locator('#export').click()
   const file:string=await (await download).path()
@@ -52,14 +60,14 @@ async function saveFile(page:Page){
 async function everything(page:Page,address:string):Promise<Everything>{
   const {saved}=await saveFile(page)
   const storage=await page.evaluate(()=>({...localStorage}))
-  await page.locator('#save').click()
+  await openSaves(page)
   const count=await page.locator('.restore').count()
   const checkpoints:Everything['checkpoints']=[]
   for(let i=0;i<count;i++){
     // Restoring one changes the others, so start again from the same storage each time.
     await store(page,storage)
     await page.goto(address)
-    await page.locator('#save').click()
+    await openSaves(page)
     const time=await page.locator('.row small').nth(i).innerText()
     await page.locator('.restore').nth(i).click()
     await page.locator('#accept').click()

@@ -20,8 +20,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      # Only this step gets a token. The next one installs packages, builds the game and runs browsers.
+      - name: List the published releases
+        run: sh .github/list-releases.sh "$RUNNER_TEMP/releases.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Only a release or a safe rollback may change the live game
         run: git fetch --quiet --no-tags origin "$PULL_REQUEST" && sh .github/check-release.sh "$PULL_REQUEST"
         env:
           PULL_REQUEST: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ runner.temp }}/releases.json

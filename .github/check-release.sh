@@ -3,20 +3,22 @@
 #   release/*   to the exact build of the code on main, under a higher version number, if the release can be undone:
 #               the game players have now is in a published release, and it opens every zoo the new one saves
 #   rollback/*  to the file of a published release, if it opens the zoos players have now
-# Usage: check-release.sh COMMIT, in a checkout of main. COMMIT is the head of the pull request.
+# Usage: check-release.sh COMMIT, in a checkout of main. COMMIT is the head of the pull request, and RELEASES names the
+# file that list-releases.sh wrote.
 # Everything that runs here comes from main. The pull request is only read, so it can't change the rules that judge it.
 set -eu
 game=docs/index.html
 fail() { echo "$1" >&2; exit 1; }
+[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'Run this without a GitHub token. Packages, the build and the browsers could read it.'
 # Every changed file must be one of these, and must stay an ordinary file.
 only() {
   [ -z "$(git diff --name-only --no-renames HEAD "$new" | grep -vxF "$1")" ] || fail "A ${GITHUB_HEAD_REF%%/*} may change only these files: $(echo $1)."
   [ -z "$(git diff --summary --no-renames HEAD "$new")" ] || fail 'A release or rollback may not add or delete a file, or change what kind of file it is.'
 }
-# Name the published release that holds a file, if there is one. GitHub lists 100 at a time, so ask for every page.
+# Name the published release that holds a file, if there is one.
 release_of() {
-  releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100") || fail 'Could not read the published releases.'
-  printf '%s' "$releases" | jq -rs -L .github --arg sum "$(git show "$1:$game" | shasum -a 256 | cut -d ' ' -f 1)" 'include "releases"; add | holding($sum)'
+  [ -s "$RELEASES" ] || fail 'Could not read the published releases. Run this check again.'
+  jq -rs -L .github --arg sum "$(git show "$1:$game" | shasum -a 256 | cut -d ' ' -f 1)" 'include "releases"; add | holding($sum)' "$RELEASES"
 }
 prepare() { npm ci --no-audit --no-fund && npx playwright install --with-deps chromium webkit && npm run package; }
 # Does the older game open every zoo the newer one saves, and give it all back? See rollback-report.jq for what counts.

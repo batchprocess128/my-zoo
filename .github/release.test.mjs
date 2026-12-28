@@ -64,7 +64,7 @@ function repository(t) {
   git('init', '-q', '-b', 'main')
   write({ '.gitignore': 'dist/\nbin/\nnode_modules/\ncalls\nbuilt\n*.json.pages\n', '.github/x': '', 'tests/rollback.spec.ts': 'the real test\n' })
   const use = (...scripts) => { for (const script of scripts) copyFileSync(new URL(script, import.meta.url), join(folder, '.github', script)) }
-  use('check-release.sh', 'releases.jq', 'rollback-report.jq')
+  use('check-release.sh', 'list-releases.sh', 'releases.jq', 'rollback-report.jq')
   const lock = number => ({ name: 'made-up', version: number, lockfileVersion: 3, packages: { '': { name: 'made-up', version: number }, 'node_modules/a': { version: '1.0.0', integrity: 'sha512-a' } } })
   const manifest = number => ({ name: 'made-up', version: number, scripts: { e2e: 'playwright test' } })
   const version = number => ({ 'package.json': JSON.stringify(manifest(number), null, 2), 'package-lock.json': JSON.stringify(lock(number), null, 2) })
@@ -88,7 +88,11 @@ function repository(t) {
       write({ 'all.json.pages': pages.join('\n'), 'first.json.pages': pages[0] })
     }
     rmSync(join(folder, 'calls'), { force: true })
-    const { status, stdout, stderr } = spawnSync('sh', ['.github/' + script, ...args], { cwd: folder, encoding: 'utf8', env: { ...process.env, REPORT, PATH: join(folder, 'bin') + ':' + process.env.PATH, GITHUB_REPOSITORY: 'made/up', ...env } })
+    const RELEASES = join(folder, 'listed.json.pages'), { GH_TOKEN, GITHUB_TOKEN, ...rest } = process.env
+    const sh = (name, env, ...args) => spawnSync('sh', ['.github/' + name, ...args], { cwd: folder, encoding: 'utf8', env: { ...rest, PATH: join(folder, 'bin') + ':' + rest.PATH, GITHUB_REPOSITORY: 'made/up', ...env } })
+    // The workflow does this in a step of its own, the only one with a token.
+    assert.equal(sh('list-releases.sh', { GH_TOKEN: 'made-up' }, RELEASES).status, 0)
+    const { status, stdout, stderr } = sh(script, { REPORT, RELEASES, ...env }, ...args)
     return { status, says: stdout + stderr, calls: existsSync(join(folder, 'calls')) ? readFileSync(join(folder, 'calls'), 'utf8') : '' }
   }
   // Commit a pull request, go back to main, and judge it from there the way the workflow does.
@@ -110,6 +114,17 @@ function repository(t) {
 const allowed = result => assert.equal(result.status, 0, result.says)
 const refused = (result, why) => { assert.notEqual(result.status, 0, 'It was allowed.'); assert.match(result.says, why) }
 
+test('only the step that lists the releases gets a token', t => {
+  const steps = readFileSync(new URL('workflows/live-game.yml', import.meta.url), 'utf8').split(/^ {6}(?=- )/m)
+  const holders = steps.filter(step => /token|secrets/i.test(step.replace(/^ *#.*$/gm, '')))
+  assert.equal(holders.length, 1)
+  assert.match(holders[0], /\n {8}run: sh \.github\/list-releases\.sh "\$RUNNER_TEMP\/releases\.json"\n/)
+  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) {
+    const result = repository(t).guard('release/x', { 'docs/index.html': next }, { built: next, [name]: 'made-up' })
+    refused(result, /without a GitHub token/)
+    assert.equal(result.calls, '')
+  }
+})
 test('a feature may not change the live game', t => {
   allowed(repository(t).guard('feature/x', { 'src/x.ts': 'x' }))
   refused(repository(t).guard('feature/x', { 'docs/index.html': next }), /Only a release/)
@@ -177,7 +192,7 @@ test('the guard runs from main, with nothing from the pull request and nothing t
   assert.equal(workflow.match(/actions\/checkout@/g).length, 1)
   assert.match(workflow, /persist-credentials: false/)
   // Names and titles from a pull request may hold anything, so only its commit goes into the script, and never as code.
-  assert.deepEqual(workflow.match(/\$\{\{.*?\}\}/g), ['${{ github.event.pull_request.head.sha }}', '${{ github.token }}'])
+  assert.deepEqual(workflow.match(/\$\{\{.*?\}\}/g), ['${{ github.token }}', '${{ github.event.pull_request.head.sha }}', '${{ runner.temp }}'])
   assert.doesNotMatch(workflow, /run:.*\$\{\{/)
   assert.doesNotMatch(readFileSync(new URL('check-release.sh', import.meta.url), 'utf8').replace(/^ *#.*$/gm, ''), /git (checkout|switch|restore|reset|worktree|merge |pull)/)
 })
