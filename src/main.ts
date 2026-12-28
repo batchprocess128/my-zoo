@@ -449,7 +449,8 @@ function exportZoo(){
   const a=document.createElement('a')
   zoo.minutes=minute()
   a.download='My-Zoo-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(zoo))],{type:'application/json'}))
+  // Save only what the game knows. Another version may have left something else in a restored checkpoint.
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(upgrade(zoo)??zoo))],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
 }
 function saves(){

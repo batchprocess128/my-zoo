@@ -1,3 +1,5 @@
+// @ts-ignore Playwright runs this in Node, but the project has no Node types.
+import { readFileSync } from 'node:fs'
 import { test, expect as check, type BrowserContext, type Page } from '@playwright/test'
 
 // Safari's engine needs a while to open a second and third tab on test machines.
@@ -6,6 +8,7 @@ const expect=check.configure({timeout:15000})
 // Several real tabs share one browser's storage here. No tab may lose what another one made:
 // it has to end up in the current zoo or in a checkpoint. Every animal and name is made up.
 const dot='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P8//8/AwAI/AL+kd0LmAAAAABJRU5ErkJggg=='
+const sound='data:audio/webm;base64,TUFERVVQ'
 type Stored={names:string[];keeper:boolean;drawing?:string}
 type File={now:Stored;checkpoints:Stored[]}
 
@@ -13,7 +16,7 @@ const stored=(page:Page):Promise<File>=>page.evaluate(()=>{
   const {latest,records}=JSON.parse(JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!).states)
   const tell=(z:any)=>({names:z.pens.flatMap((p:any)=>p.animals.map((a:any)=>a.name)).sort(),
     keeper:z.pens[0].keeper,drawing:z.draft?.name})
-  return {now:tell(latest),checkpoints:records.filter((r:any)=>r.zoo.own!==true).map((r:any)=>tell(r.zoo))}
+  return {now:tell(latest),checkpoints:records.map((r:any)=>tell(r.zoo))}
 })
 const everywhere=async(page:Page)=>{
   const {now,checkpoints}=await stored(page)
@@ -64,6 +67,14 @@ async function add(page:Page,name:string,x:number,home=1){
   await sketch(page,name,x)
   await press(page,'#ready')
   await page.evaluate(home=>document.querySelectorAll<HTMLElement>('.place')[home].click(),home)
+}
+async function saveFile(page:Page):Promise<string>{
+  await press(page,'#save')
+  const download=page.waitForEvent('download')
+  await press(page,'#export')
+  const file=await (await download).path()
+  await press(page,'#close')
+  return readFileSync(file,'utf8')
 }
 const resting=(page:Page)=>expect(page.locator('#away')).toBeVisible()
 const playing=async(page:Page)=>{
@@ -359,6 +370,60 @@ for(const game of ['previous-game','christmas-game'])test.describe('next to the 
     expect(checkpoints).toHaveLength(4)
     expect(checkpoints[0]).toMatchObject({names:['Ann'],drawing:'Cat'})
     expect(checkpoints.slice(1)).toEqual(before)
+  })
+
+  // A checkpoint restored there is saved to a file whole, with anything this game had tucked inside it.
+  test('files saved there hold only what the player can see',async({context})=>{
+    await seed(context)
+    await context.route('**/blank',route=>route.fulfill({contentType:'text/html',body:''}))
+    const first=await open(context)
+    await begun(first)
+    await first.close()
+    const old=await open(context,'/'+game),blank=await context.newPage()
+    // Ann gets a made-up sound after the last checkpoint, so only the current zoo has it.
+    await blank.goto('/blank')
+    await blank.evaluate(sound=>{
+      const key='game-studio:draw-zoo:v8',file=JSON.parse(localStorage.getItem(key)!),states=JSON.parse(file.states)
+      states.latest.pens[0].animals[0].voice=file.media.push(sound)-1
+      localStorage.setItem(key,JSON.stringify({...file,states:JSON.stringify(states)}))
+    },sound)
+    const page=await open(context)
+    await press(page,'#clock')
+    await page.close()
+    // The older copy never heard it, and makes another zoo. That one becomes "From another tab".
+    await add(old,'Cat',160)
+    await old.close()
+    const later=await open(context)
+    await expect(later.locator('#title')).toHaveText('You have two zoos!')
+    await later.close()
+
+    const last=await open(context,'/'+game)
+    expect(await saveFile(last)).toContain(sound)
+    await press(last,'.place')
+    await last.getByRole('button',{name:'Name, size & voice'}).first().click()
+    await last.locator('#remove').click()
+    await last.getByRole('button',{name:'Confirm removal'}).click()
+    await press(last,'#close')
+    const seen=[await saveFile(last)]
+    await press(last,'#save')
+    const storage=await last.evaluate(()=>({...localStorage})),rows=await last.locator('.restore').count()
+    expect(rows).toBeGreaterThan(1)
+    for(let i=0;i<rows;i++){
+      // Restoring one changes the others, so start again from the same storage each time.
+      await last.evaluate(storage=>{for(const key in storage)localStorage.setItem(key,storage[key])},storage)
+      await last.reload()
+      await press(last,'#save')
+      await last.locator('.restore').nth(i).click()
+      await last.locator('#accept').click()
+      const sounds=await last.evaluate(()=>JSON.parse(JSON.parse(localStorage.getItem('game-studio:draw-zoo:v8')!).states)
+        .latest.pens.flatMap((p:any)=>p.animals).filter((a:any)=>a.voice!==undefined).length)
+      const file=await saveFile(last)
+      // A checkpoint that shows the sound may hold it. The game says so when someone removes it.
+      if(!sounds)expect(file).not.toContain(sound)
+      seen.push(file)
+    }
+    expect(seen.some(file=>!file.includes(sound))).toBe(true)
+    for(const file of seen)expect(['draft','meals','minutes','pencil','pens']).toEqual(expect.arrayContaining(Object.keys(JSON.parse(file))))
   })
 
   test('playing on there and coming back carries on from it',async({context})=>{

@@ -31,11 +31,13 @@ type Checkpoint = {time:number; zoo:Zoo; other?:string}
 //
 // Another tab may write here too. Every save is signed `by` the tab that made it and names the save
 // it came `after`, so a tab can tell when the zoo on file is not the one it left there.
-// Older copies of the game don't sign, and they replace the current zoo with their own. They do carry
-// the checkpoints along, and everything inside them. So a spare of this game's latest zoo travels
-// inside the first checkpoint, as `own`. It shares its pictures and sounds with the current zoo.
-// Before there are any checkpoints, the spare is one, with `own` set to true.
+// Older copies of the game don't sign, and they replace the current zoo with their own, so this game
+// keeps a spare of its latest zoo. Older copies do carry the checkpoints along, but only the time and
+// the zoo of each. Once a player restores one there, "Save a file" writes out everything inside that zoo.
+// So never put anything in a checkpoint that the player can't see. The spare, and which copy each
+// checkpoint came from, stay under a key that no older copy reads, changes or saves to a file.
 export const zooKey='game-studio:draw-zoo:v8'
+export const notesKey=zooKey+':notes'
 const key=zooKey
 const priorKeys=['game-studio:draw-zoo:v7','game-studio:draw-zoo:v6','game-studio:draw-zoo:v4']
 type StorageAccess=()=>Pick<Storage,'getItem'|'setItem'>
@@ -61,8 +63,25 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
   }
   const copy=(z:Zoo):Zoo=>({...z,pens:z.pens.map(p=>({...p,animals:p.animals.map(a=>({...a}))}))})
   function read(k:string){
-    try{return JSON.parse(db().getItem(k)??'null')}catch{return null}
+    try{return JSON.parse(db().getItem(k)||'null')}catch{return null}
   }
+  function store(k:string,value:string){
+    try{db().setItem(k,value);return true}catch{return false}
+  }
+  // The spare names a picture or sound by its number in the newest checkpoint, if it is there, so that
+  // each is stored once. Older copies don't change a checkpoint, so the numbers stay right.
+  const pieces=(z?:Zoo)=>z?[...z.pens.flatMap(p=>p.animals.flatMap(a=>[a.art,a.voice])),z.draft?.art]:[]
+  // The spare lasts as long as that checkpoint does: until an older copy has made four more. If one piece
+  // is gone, so is the spare. It must never come back with a sound missing.
+  function spare(notes:any,records:Checkpoint[]):Checkpoint|undefined{
+    if(!notes?.zoo||!Number.isFinite(notes.time)||records.filter(r=>r.time>notes.time).length>=4)return
+    const shared=pieces(records.find(r=>r.time===notes.first)?.zoo)
+    const zoo:unknown=JSON.parse(JSON.stringify(notes.zoo),(field,value)=>
+      (field==='art'||field==='voice')&&typeof value==='number'?shared[value]??null:value)
+    if(valid(zoo))return {time:notes.time,zoo:traced(zoo)}
+  }
+  // Checkpoints are told apart by their time, so no two may share one.
+  const later=(records:Checkpoint[])=>Math.max(Date.now(),...records.map(r=>r.time+1))
   function unpack(source=key):{latest?:Zoo;records:Checkpoint[];own?:Checkpoint;by?:string;after?:string}{
     const data=read(source)
     if(data&&Array.isArray(data.media)&&typeof data.states==='string'){
@@ -70,25 +89,18 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
         const states=JSON.parse(data.states,(field,value)=>
           field==='art'||field==='voice'?data.media[value]:value)
         const records:Checkpoint[]=[]
-        let own:Checkpoint|undefined
-        // The newest spare wins. An older copy may have copied one along with a checkpoint.
-        const spare=(time:unknown,zoo:unknown)=>{
-          if(typeof time==='number'&&Number.isFinite(time)&&valid(zoo)&&time>(own?.time??-1))own={time,zoo:traced(zoo)}
-        }
+        // This game signs its saves and lists the other copies there. After an older copy saves, only the notes know.
+        const notes=source===key?read(notesKey):null,others=(data.by===undefined?notes:data)?.others
         for(const record of (Array.isArray(states.records)?states.records:[]).slice(0,4)){
           if(source!==key){
             const zoo=upgrade(record?.zoo)
             if(zoo&&Number.isFinite(record.time))records.push({time:record.time,zoo})
           }else if(valid(record?.zoo)&&Number.isFinite(record.time)){
-            const {own:mine,other,...plain}=record.zoo as Zoo&{own?:true|{time?:unknown;zoo?:unknown};other?:unknown}
-            if(mine===true)spare(record.time,plain)
-            else{
-              spare(mine?.time,mine?.zoo)
-              records.push({time:record.time,zoo:traced(plain),...(typeof other==='string'&&{other})})
-            }
+            const other=others?.[record.time]
+            records.push({time:record.time,zoo:traced(record.zoo),...(typeof other==='string'&&{other})})
           }
         }
-        return {latest:upgrade(states.latest),records,own,by:data.by,after:data.after}
+        return {latest:upgrade(states.latest),records,own:spare(notes,records),by:data.by,after:data.after}
       }catch{ /* Leave old editions available for recovery. */ }
     }
     return {records:[]}
@@ -96,28 +108,28 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
   function write(latest:Zoo,records:Checkpoint[],first:number,sign:{by?:string;after?:string},mine=latest){
     if(!valid(latest))return
     records=records.slice()
-    let spare=true
+    const before=read(notesKey)
     for(;;){
       const ids=new Map<string,number>()
-      const time=Date.now(),own=portable(mine)
-      const kept=records.map(({time:made,zoo,other},i)=>
-        ({time:made,zoo:{...portable(zoo),other,...(spare&&!i&&{own:{time,zoo:own}})}}))
+      const others=Object.fromEntries(records.filter(r=>r.other).map(r=>[r.time,r.other]))
       const states=JSON.stringify({latest:portable(latest),
-        records:kept.length||!spare?kept:[{time,zoo:{...own,own:true}}]},(field,value)=>{
+        records:records.map(({time,zoo})=>({time,zoo:portable(zoo)}))},(field,value)=>{
         if((field!=='art'&&field!=='voice')||typeof value!=='string')return value
         if(!ids.has(value))ids.set(value,ids.size)
         return ids.get(value)
       })
-      try{
-        db().setItem(key,JSON.stringify({media:[...ids.keys()],states,...sign}))
+      const file=JSON.stringify({media:[...ids.keys()],states,others,...sign})
+      // The player's checkpoints matter more than the spare, so the spare is the first to go.
+      if(store(key,file)||(store(notesKey,'')&&store(key,file))){
+        const shared=pieces(records[0]?.zoo),notes={time:Math.max(Date.now(),...records.map(r=>r.time)),first:records[0]?.time,others}
+        if(!store(notesKey,JSON.stringify({...notes,zoo:portable(mine)},(field,value)=>
+          (field==='art'||field==='voice')&&typeof value==='string'&&shared.includes(value)?shared.indexOf(value):value)))store(notesKey,JSON.stringify(notes))
         return records
-      }catch{
-        // The player's checkpoints matter more than the spare.
-        if(spare){spare=false;continue}
-        const i=oldest(records,first)
-        if(i<0)return
-        records.splice(i,1)
       }
+      const i=oldest(records,first)
+      // Nothing was saved, so the old file and its notes stay as they were.
+      if(i<0){if(before)store(notesKey,JSON.stringify(before));return}
+      records.splice(i,1)
     }
   }
   function previous(){
@@ -134,7 +146,7 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
   // Add another copy's zoo to the checkpoints. Each copy takes one place, however often it saves.
   function withOther(records:Checkpoint[],zoo:Zoo,other:string){
     const next=records.filter(r=>!earlier(r,zoo,other)&&!(holds(zoo,r.zoo)&&holds(r.zoo,zoo)))
-    return four([{time:Date.now(),zoo,other},...next])
+    return four([{time:later(records),zoo,other},...next])
   }
   // The checkpoints for the next save. If the zoo on file came from another copy and has something
   // that ours doesn't, it becomes a checkpoint. `news` is true once, so the player hears about it once.
@@ -166,7 +178,7 @@ export function zooSaves(db:StorageAccess=()=>window.localStorage,{playing,found
   function checkpoint(z:Zoo){
     if(!valid(z)||!playing())return false
     const data=JSON.stringify(z),{records,news}=carried(z)
-    return put(z,four([{time:Date.now(),zoo:z},...records.filter(r=>JSON.stringify(r.zoo)!==data)]),1,news)
+    return put(z,four([{time:later(records),zoo:z},...records.filter(r=>JSON.stringify(r.zoo)!==data)]),1,news)
   }
   return {
     current(){

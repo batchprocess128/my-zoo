@@ -505,16 +505,113 @@ test('with no room for both zoos, the save fails out loud and the file stays as 
   expect(a.save(mine)).toBe(true)
   expect(everything(db)).toEqual(new Set(['Cat','Bea']))
 })
+const mainKey='game-studio:draw-zoo:v8',notesKey=mainKey+':notes'
+// Saves the way every published copy does: it replaces the zoo and keeps only the time and zoo of each checkpoint.
+function olderCopy(db:ReturnType<typeof memory>,change:(z:Zoo,records:{time:number;zoo:Zoo}[])=>void){
+  const file=JSON.parse(db().getItem(mainKey)!),media:string[]=[]
+  const sound=(field:string)=>field==='art'||field==='voice'
+  const {latest,records}=JSON.parse(file.states,(field,value)=>sound(field)?file.media[value]:value)
+  const zoo=upgrade(latest)!,kept=records.slice(0,4).map((r:{time:number;zoo:Zoo})=>({time:r.time,zoo:r.zoo}))
+  change(zoo,kept)
+  const states=JSON.stringify({latest:zoo,records:kept.slice(0,4)},(field,value)=>
+    !sound(field)||typeof value!=='string'?value:media.includes(value)?media.indexOf(value):media.push(value)-1)
+  db().setItem(mainKey,JSON.stringify({media,states}))
+}
 test('pictures and sounds are stored once, and the spare zoo is the first to go when space is short',()=>{
   const db=memory(),z=world(),art=picture(5).padEnd(5000,'A'),voice='data:audio/mp4;base64,'+'YWJj'.repeat(900)
+  const size=(...keys:string[])=>keys.reduce((n,k)=>n+(db().getItem(k)?.length??0),0)
+  // A browser's limit covers everything the game stores, not each part.
   let room=Infinity
-  const slot=zooSaves(()=>({...db(),setItem:(k,v)=>{if(v.length>room)throw Error('full');db().setItem(k,v)}}))
+  const slot=zooSaves(()=>({...db(),setItem:(k,v)=>{if(v.length>size(k)&&v.length+size(k===mainKey?notesKey:mainKey)>room)throw Error('full');db().setItem(k,v)}}))
   place(z,0,{...sketch(),art,voice});slot.checkpoint(z);z.meals++;slot.save(z)
-  const file=db().getItem('game-studio:draw-zoo:v8')!
+  const file=db().getItem(mainKey)!+db().getItem(notesKey)
   expect(file.split(art)).toHaveLength(2)
   expect(file.split(voice)).toHaveLength(2)
-  room=file.length-1;z.meals++
+  expect(size(notesKey)).toBeLessThan(2000)
+  room=size(mainKey,notesKey);z.pens[0].animals[0].name='A'.repeat(70)
   expect(slot.save(z)).toBe(true)
   expect(slot.history()).toHaveLength(1)
-  expect(db().getItem('game-studio:draw-zoo:v8')).not.toContain('own')
+  expect(JSON.parse(db().getItem(notesKey)!).zoo).toBeUndefined()
+  // With room again, the spare is back.
+  room=Infinity;z.meals++;slot.save(z)
+  expect(JSON.parse(db().getItem(notesKey)!).zoo).toBeDefined()
+  // A save that fails changes neither part.
+  const before=[mainKey,notesKey].map(k=>db().getItem(k))
+  room=size(mainKey,notesKey);place(z,1,{...sketch(),art:picture(6).padEnd(50000,'A')})
+  expect(slot.checkpoint(z)).toBe(false)
+  expect([mainKey,notesKey].map(k=>db().getItem(k))).toEqual(before)
+})
+test('a checkpoint holds nothing the player cannot see',()=>{
+  const db=memory(),z=world(),sound='data:audio/mp4;base64,U0VDUkVU'
+  place(z,0,{...sketch(),name:'Ann'})
+  const a=zooSaves(db),b=zooSaves(db)
+  a.checkpoint(z)
+  // The other tab's zoo becomes a checkpoint, and then Ann gets a sound that no checkpoint has.
+  const yours=b.current()!
+  place(yours,1,{...sketch(),name:'Cat'});b.save(yours)
+  z.pens[0].animals[0].voice=sound;a.save(z)
+  expect(a.history().some(r=>r.other)).toBe(true)
+  const file=JSON.parse(db().getItem(mainKey)!),{records}=JSON.parse(file.states)
+  for(const record of records){
+    expect(Object.keys(record)).toEqual(['time','zoo'])
+    expect(['draft','meals','minutes','pencil','pens']).toEqual(expect.arrayContaining(Object.keys(record.zoo)))
+  }
+  expect(JSON.stringify(records,(field,value)=>field==='voice'?file.media[value]:value)).not.toContain(sound)
+})
+test('the spare zoo and the label of another tab come back after an older copy saves',()=>{
+  const db=memory(),z=world()
+  place(z,0,{...sketch(),name:'Ann',art:picture(1)})
+  zooSaves(db).checkpoint(z)
+  const a=zooSaves(db),b=zooSaves(db),mine=a.current()!,yours=b.current()!
+  place(yours,2,{...sketch(),name:'Cat',art:picture(2)});b.save(yours)
+  // Bea is in a checkpoint, and her sound and the drawing are only in the zoo on screen.
+  place(mine,1,{...sketch(),name:'Bea',art:picture(3)});a.checkpoint(mine)
+  mine.pens[1].animals[0].voice='data:audio/mp4;base64,QmVh';mine.draft={name:'Half',art:picture(4),guide:false}
+  a.save(mine)
+  const history=a.history()
+  expect(new Set(history.map(r=>r.time)).size).toBe(history.length)
+  // The older copy never saw Bea.
+  olderCopy(db,zoo=>{zoo.pens[1].animals=[];zoo.pencil=1;delete zoo.draft;zoo.meals=9})
+  const next=zooSaves(db)
+  expect(next.current()).toEqual(upgrade(mine))
+  expect(next.history()).toEqual(history)
+  expect(next.history().filter(r=>r.other).map(r=>names(r.zoo))).toEqual([['Ann','Cat']])
+})
+test('the spare zoo lasts as long as the newest checkpoint, and then rolls off',()=>{
+  // Ann has a picture and a sound in every checkpoint. Her new name is only in the zoo on screen.
+  const start=(checkpoints:number)=>{
+    const db=memory(),z=world(),slot=zooSaves(db)
+    place(z,0,{...sketch(),name:'Ann',art:picture(1),voice:'data:audio/mp4;base64,QW5u'})
+    for(let i=0;i<checkpoints;i++){z.meals++;slot.checkpoint(z)}
+    z.pens[0].animals[0].name='Ann Marie';slot.save(z)
+    expect(slot.history()).toHaveLength(checkpoints)
+    return {db,mine:upgrade(z)}
+  }
+  const add=(n:number)=>(zoo:Zoo,records:{time:number;zoo:Zoo}[])=>{
+    zoo.pens[0].animals[0].name='Bo'
+    for(let i=0;i<n;i++)records.unshift({time:Date.now()+1000+i,zoo:upgrade({...zoo,meals:100+i})!})
+  }
+  for(const checkpoints of [0,1,4])for(let more=0;more<=5;more++){
+    const {db,mine}=start(checkpoints)
+    olderCopy(db,add(more))
+    const now=zooSaves(db).current()!
+    if(more<4)expect(now,`${more} more after ${checkpoints}`).toEqual(mine)
+    else expect(names(now),`${more} more after ${checkpoints}`).toEqual(['Bo'])
+  }
+  // An older copy short of space may give up checkpoints. Then a spare that needs one is gone too.
+  const {db}=start(1)
+  olderCopy(db,(zoo,records)=>{zoo.pens[0].animals[0].name='Bo';records.length=0})
+  expect(names(zooSaves(db).current()!)).toEqual(['Bo'])
+  const other=start(1).db
+  olderCopy(other,zoo=>{zoo.pens[0].animals[0].name='Bo'})
+  other().setItem(notesKey,other().getItem(notesKey)!.replace(/"voice":\d+/,'"voice":99'))
+  expect(names(zooSaves(other).current()!)).toEqual(['Bo'])
+  // Damaged notes cost the spare and never the zoo.
+  for(const notes of ['','{','7','{"zoo":{}}','{"time":1,"zoo":{"pens":null}}','{"time":1e20,"others":7,"zoo":7}']){
+    const {db}=start(1)
+    olderCopy(db,zoo=>{zoo.pens[0].animals[0].name='Bo'})
+    db().setItem(notesKey,notes)
+    expect(names(zooSaves(db).current()!)).toEqual(['Bo'])
+    expect(zooSaves(db).history()).toHaveLength(1)
+  }
 })
