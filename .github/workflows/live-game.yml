@@ -1,0 +1,32 @@
+name: Live game guard
+# This runs the workflow and scripts on main, whatever the pull request changes, so no pull request can rewrite the
+# rules that judge it. That is safe only while nothing from the pull request runs here. Never check out its files,
+# and never give this workflow a secret or write access.
+on:
+  pull_request_target:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  guard:
+    name: Live game guard
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Only this step gets a token. The next one installs packages, builds the game and runs browsers.
+      - name: List the published releases
+        run: sh .github/list-releases.sh "$RUNNER_TEMP/releases.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Only a release or a safe rollback may change the live game
+        run: git fetch --quiet --no-tags origin "$PULL_REQUEST" && sh .github/check-release.sh "$PULL_REQUEST"
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.head.sha }}
+          RELEASES: ${{ runner.temp }}/releases.json
