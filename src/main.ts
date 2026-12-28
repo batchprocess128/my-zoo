@@ -10,7 +10,7 @@ const el=(id:string)=>document.getElementById(id)!
 const panel=el('panel') as HTMLDialogElement, contents=el('contents'), objects=el('objects')
 // Only one open tab may save. Ask for the turn before reading the zoo.
 const turn=takeTurn({start,leave,rest})
-const slot=zooSaves(undefined,{playing:turn.playing,found})
+const slot=zooSaves(undefined,{playing:turn.playing,found,silent})
 function starter(){
   try{return upgrade(JSON.parse(el('starter')?.textContent??'null'))}catch{return}
 }
@@ -154,16 +154,19 @@ function save(){
   const wasStored=stored
   stored=slot.save(zoo)
   if(wasStored&&!stored)notify('Autosave unavailable. Tap the disk and save a file.')
-  el('save').style.background=stored?'':'#ffb180'
+  el('save').style.background=stored&&slot.guarded()?'':'#ffb180'
+  if(stored&&!slot.guarded())exposed()
   return stored
 }
 // This tab has the turn. Anything the last tab saved on its way out is already on file.
 function start(){
   if(slot.moved()&&!waiting)return location.reload()
-  if(current&&!waiting&&slot.signed())return
-  waiting=false
-  save()
-  if(!current&&(count(zoo)||zoo.draft))slot.checkpoint(zoo)
+  if(!current||waiting||!slot.signed()||!slot.guarded()){
+    waiting=false
+    save()
+    if(!current&&(count(zoo)||zoo.draft))slot.checkpoint(zoo)
+  }
+  if(slot.waiting().length)silent()
 }
 // Save a name that is still being typed, unless another copy has saved since.
 function leave(){if(slot.unsaved(zoo)&&!slot.moved())save()}
@@ -206,6 +209,55 @@ function found(){
     el('other').onclick=saves
   })
 }
+// An older copy saved this zoo without a sound that was here. It waits outside the zoo until the player decides.
+let asking=false
+function silent(){
+  asking=true;quiet()
+  setTimeout(()=>{
+    if(panel.open)notify('A sound is waiting for you to choose. Close this window first.')
+    ask()
+  })
+}
+function ask(){
+  if(!asking||panel.open||turn.resting()||!slot.waiting().length)return
+  show('A sound is waiting',waitingNote());decide()
+}
+function waitingNote(){
+  const names=[...new Set(slot.waiting())],one=slot.waiting().length===1
+  return `<p>An older copy of My Zoo saved this zoo without ${one?'a sound':'sounds'} from <b>${text(names.slice(0,3).join(', '))}</b>${names.length>3?' and more':''}.</p>
+    <p class="note">Did you remove ${one?'it':'them'} there? Then delete ${one?'it':'them'} here too. If not, bring ${one?'it':'them'} back. Until you choose, nobody can hear ${one?'it':'them'}, and no file you save has ${one?'it':'them'}.</p>
+    <div class="actions"><button id="bring">Bring back</button><button id="forget" class="sub">Delete</button></div>`
+}
+function decide(){
+  asking=false
+  el('bring').onclick=()=>{
+    slot.bringBack(zoo);save();close()
+    notify(slot.waiting().length?'Still waiting. That animal has another sound, or is not in this zoo.':'The sound is back!')
+  }
+  const forget=el('forget')
+  forget.onclick=()=>{
+    if(forget.textContent!=='Confirm delete'){forget.textContent='Confirm delete';return}
+    slot.deleteSounds();save();close()
+    notify('Deleted. Older files and checkpoints keep their copies.')
+  }
+}
+// The zoo is saved, but an older copy in another tab could replace it, and there is no room for a sure spare.
+let warned=false,hinted=false
+function exposed(){
+  if(warned)return
+  setTimeout(()=>{
+    if(warned||slot.guarded()||turn.resting())return
+    if(panel.open){
+      if(!hinted)notify('Storage is almost full. Tap the disk to read more.')
+      hinted=true;return
+    }
+    warned=true
+    show('Storage is almost full',`<p>${exposure}</p><div class="actions"><button id="export">Save a file</button><button id="mine" class="sub">Keep playing</button></div>`)
+    el('export').onclick=exportZoo
+    el('mine').onclick=close
+  })
+}
+const exposure='Your zoo is saved, but there is not enough room left to protect it. An older copy of My Zoo in another tab could replace it. Close your other My Zoo tabs and save a file.'
 // An older copy, or a tab that was asleep, may save without asking. Put this zoo back right away,
 // in case this tab closes next. Whatever the other one added becomes a checkpoint.
 window.addEventListener('storage',e=>{
@@ -221,7 +273,7 @@ function show(title:string,html:string,draw=false){
   if(!panel.open)panel.showModal()
   panel.scrollTop=0
 }
-function close(){cleanup();cleanup=()=>{};openPen=-1;panel.close();contents.innerHTML='';render()}
+function close(){cleanup();cleanup=()=>{};openPen=-1;panel.close();contents.innerHTML='';render();ask();if(stored&&!slot.guarded())exposed()}
 el('close').onclick=close
 panel.oncancel=e=>{e.preventDefault();close()}
 el('save').innerHTML=saveIcon
@@ -450,16 +502,17 @@ function exportZoo(){
   zoo.minutes=minute()
   a.download='My-Zoo-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
   // Save only what the game knows. Another version may have left something else in a restored checkpoint.
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(upgrade(zoo)??zoo))],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(slot.settled(upgrade(zoo)??zoo)))],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
 }
 function saves(){
   save()
   const records=slot.history()
-  show('Your zoo',`<p>${stored?'Autosaved in this browser.':'Autosave is off. Save a file before you leave.'}</p>
+  show('Your zoo',`<p>${!stored?'Autosave is off. Save a file before you leave.':slot.guarded()?'Autosaved in this browser.':exposure}</p>
     <p class="note">Save a file downloads this zoo, including the current drawing, sizes and any kept voices. Keep it private. Load it after an update.</p>
     <div class="actions"><button id="export">Save a file</button><button id="load" class="sub">Load a file</button></div>
     <input hidden type="file" id="file" accept=".json"><p id="error" role="alert"></p>
+    ${slot.waiting().length?'<h3>A sound is waiting</h3>'+waitingNote():''}
     <h3>Checkpoints</h3><p class="note">A checkpoint keeps the same zoo here in this browser. Adding an animal makes one too. Up to four fit here. Older ones roll off.</p>
     <button id="checkpoint" class="green">Make checkpoint</button>
     ${records.map(({time,zoo:z,other})=>`<div class="row"><div>${other?'<b>From another tab</b><br>':''}${zooCounts(z,' · ')}${z.draft?' · Drawing':''}<br><small>${new Date(time).toLocaleString()}</small></div><button class="restore sub">Restore</button></div>`).join('')}`)
@@ -469,6 +522,7 @@ function saves(){
     if(slot.checkpoint(zoo)){saves();el('checkpoint').textContent='Checkpoint saved ✓'}
     else el('error').textContent='No room for a checkpoint. Use Save a file.'
   }
+  if(slot.waiting().length)decide()
   el('export').onclick=exportZoo
   const file=el('file') as HTMLInputElement
   el('load').onclick=()=>file.click()

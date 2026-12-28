@@ -517,8 +517,8 @@ function olderCopy(db:ReturnType<typeof memory>,change:(z:Zoo,records:{time:numb
     !sound(field)||typeof value!=='string'?value:media.includes(value)?media.indexOf(value):media.push(value)-1)
   db().setItem(mainKey,JSON.stringify({media,states}))
 }
-test('pictures and sounds are stored once, and the spare zoo is the first to go when space is short',()=>{
-  const db=memory(),z=world(),art=picture(5).padEnd(5000,'A'),voice='data:audio/mp4;base64,'+'YWJj'.repeat(900)
+test('a large zoo’s pictures and sounds are stored once, and the spare zoo is the first to go when space is short',()=>{
+  const db=memory(),z=world(),art=picture(5).padEnd(800000,'A'),voice='data:audio/mp4;base64,'+'YWJj'.repeat(900)
   const size=(...keys:string[])=>keys.reduce((n,k)=>n+(db().getItem(k)?.length??0),0)
   // A browser's limit covers everything the game stores, not each part.
   let room=Infinity
@@ -579,9 +579,9 @@ test('the spare zoo and the label of another tab come back after an older copy s
 })
 test('the spare zoo lasts as long as the newest checkpoint, and then rolls off',()=>{
   // Ann has a picture and a sound in every checkpoint. Her new name is only in the zoo on screen.
-  const start=(checkpoints:number)=>{
+  const start=(checkpoints:number,length=0)=>{
     const db=memory(),z=world(),slot=zooSaves(db)
-    place(z,0,{...sketch(),name:'Ann',art:picture(1),voice:'data:audio/mp4;base64,QW5u'})
+    place(z,0,{...sketch(),name:'Ann',art:picture(1).padEnd(length,'A'),voice:'data:audio/mp4;base64,QW5u'})
     for(let i=0;i<checkpoints;i++){z.meals++;slot.checkpoint(z)}
     z.pens[0].animals[0].name='Ann Marie';slot.save(z)
     expect(slot.history()).toHaveLength(checkpoints)
@@ -598,14 +598,19 @@ test('the spare zoo lasts as long as the newest checkpoint, and then rolls off',
     if(more<4)expect(now,`${more} more after ${checkpoints}`).toEqual(mine)
     else expect(names(now),`${more} more after ${checkpoints}`).toEqual(['Bo'])
   }
-  // An older copy short of space may give up checkpoints. Then a spare that needs one is gone too.
-  const {db}=start(1)
-  olderCopy(db,(zoo,records)=>{zoo.pens[0].animals[0].name='Bo';records.length=0})
-  expect(names(zooSaves(db).current()!)).toEqual(['Bo'])
-  const other=start(1).db
-  olderCopy(other,zoo=>{zoo.pens[0].animals[0].name='Bo'})
-  other().setItem(notesKey,other().getItem(notesKey)!.replace(/"voice":\d+/,'"voice":99'))
-  expect(names(zooSaves(other).current()!)).toEqual(['Bo'])
+  // An older copy short of space gives up checkpoints. A small zoo's spare doesn't need them, and a large zoo's
+  // finds its pictures and sounds wherever they are. If one is gone, it never comes back without it.
+  const large=900000
+  for(const length of [0,large]){
+    const {db,mine}=start(1,length)
+    olderCopy(db,(zoo,records)=>{zoo.pens[0].animals[0].name='Bo';records.length=0})
+    expect(zooSaves(db).current()).toEqual(mine)
+  }
+  for(const length of [0,large]){
+    const {db,mine}=start(1,length)
+    olderCopy(db,(zoo,records)=>{zoo.pens[0].animals[0]={...sketch(),name:'Bo'};records.length=0})
+    expect(names(zooSaves(db).current()!)).toEqual(length?['Bo']:names(mine!))
+  }
   // Damaged notes cost the spare and never the zoo.
   for(const notes of ['','{','7','{"zoo":{}}','{"time":1,"zoo":{"pens":null}}','{"time":1e20,"others":7,"zoo":7}']){
     const {db}=start(1)
@@ -614,4 +619,168 @@ test('the spare zoo lasts as long as the newest checkpoint, and then rolls off',
     expect(names(zooSaves(db).current()!)).toEqual(['Bo'])
     expect(zooSaves(db).history()).toHaveLength(1)
   }
+})
+
+// An older copy that saves this zoo without a sound may be telling us that somebody removed it.
+const secret='data:audio/webm;base64,U0VDUkVU',onFile=(db:ReturnType<typeof memory>)=>(db().getItem(mainKey)??'')+(db().getItem(notesKey)??'')
+const visible=(slot:ReturnType<typeof zooSaves>,z:Zoo)=>JSON.stringify([z,slot.history(),slot.settled(z)])
+function heard(silentCheckpoint:boolean){
+  const db=memory(),z=world(),slot=zooSaves(db)
+  place(z,0,{...sketch(),name:'Ann',art:picture(1)})
+  if(silentCheckpoint)slot.checkpoint(z)
+  z.pens[0].animals[0].voice=secret;slot.save(z)
+  return {db,z,slot}
+}
+for(const checkpoint of [true,false])test(`a sound removed in an older copy waits for the player, ${checkpoint?'with':'without'} a checkpoint that matches`,()=>{
+  const removed=()=>{
+    const {db}=heard(checkpoint)
+    olderCopy(db,zoo=>{delete zoo.pens[0].animals[0].voice})
+    return db
+  }
+  const open=(db:ReturnType<typeof memory>,waits=true)=>{
+    let news=0
+    const slot=zooSaves(db,{playing:()=>true,found:()=>news++}),z=slot.current()!
+    // Even before the first save, which waits for the turn.
+    if(waits)expect(visible(slot,z)).not.toContain(secret)
+    expect(slot.waiting()).toEqual(waits?['Ann']:[])
+    expect(slot.save(z)).toBe(true)
+    expect(news).toBe(0)
+    return {slot,z}
+  }
+  let db=removed(),{slot,z}=open(db)
+  // It stays out of the zoo, the checkpoints, files and the part an older copy reads, however often the game opens.
+  for(let i=0;i<3;i++){
+    expect(slot.waiting()).toEqual(['Ann'])
+    expect(visible(slot,z)).not.toContain(secret)
+    expect(db().getItem(mainKey)).not.toContain(secret)
+    expect(db().getItem(notesKey)).toContain(secret);
+    ({slot,z}=open(db))
+  }
+  slot.bringBack(z);slot.save(z)
+  expect(slot.waiting()).toEqual([])
+  expect(open(db,false).z.pens[0].animals[0].voice).toBe(secret)
+  // So does a zoo that has the sound, such as an earlier checkpoint.
+  db=removed();({slot,z}=open(db))
+  z.pens[0].animals[0].voice=secret;slot.save(z)
+  expect(slot.waiting()).toEqual([])
+  // The other choice leaves nothing behind.
+  db=removed();({slot,z}=open(db))
+  slot.deleteSounds();slot.save(z)
+  expect(onFile(db)).not.toContain(secret)
+  expect(open(db,false).z.pens[0].animals[0].voice).toBeUndefined()
+})
+for(const checkpoint of [true,false])test(`a sound removed in an older copy leaves a tab that is still open, ${checkpoint?'with':'without'} a checkpoint that matches`,()=>{
+  const {db}=heard(checkpoint)
+  let asked=0,news=0
+  const slot=zooSaves(db,{playing:()=>true,found:()=>news++,silent:()=>asked++}),z=slot.current()!
+  const remove=()=>olderCopy(db,zoo=>{delete zoo.pens[0].animals[0].voice})
+  remove()
+  expect(slot.displaced()).toBe(true)
+  slot.save(z)
+  expect([asked,news,slot.waiting()]).toEqual([1,0,['Ann']])
+  expect(visible(slot,z)).not.toContain(secret)
+  // Once the player has chosen, the same older copy may go on saving.
+  slot.bringBack(z);slot.save(z);remove();slot.save(z);remove();slot.checkpoint(z)
+  expect([asked,news,z.pens[0].animals[0].voice]).toEqual([1,0,secret])
+  // Removing it here is final, whatever the older copy saves.
+  remove();delete z.pens[0].animals[0].voice;slot.save(z)
+  expect(slot.waiting()).toEqual([])
+  // A sound that was never on file can't have been removed there.
+  const recorded='data:audio/webm;base64,TkVX'
+  remove();z.pens[0].animals[0].voice=recorded;slot.save(z)
+  expect([asked,slot.waiting(),z.pens[0].animals[0].voice]).toEqual([1,[],recorded])
+})
+test('a sound replaced in an older copy waits, and nothing takes its place by itself',()=>{
+  const {db}=heard(true),other='data:audio/webm;base64,T1RIRVI='
+  olderCopy(db,zoo=>{zoo.pens[0].animals[0].voice=other})
+  let news=0
+  const slot=zooSaves(db,{playing:()=>true,found:()=>news++}),z=slot.current()!
+  slot.save(z)
+  expect(z.pens[0].animals[0].voice).toBeUndefined()
+  expect([slot.waiting(),news]).toEqual([['Ann'],1])
+  expect(visible(slot,z)).not.toContain(secret)
+  expect(slot.history().find(r=>r.other)!.zoo.pens[0].animals[0].voice).toBe(other)
+  // An animal that has another sound keeps it, and the first one goes on waiting.
+  z.pens[0].animals[0].voice=other;slot.bringBack(z);slot.save(z)
+  expect([z.pens[0].animals[0].voice,slot.waiting()]).toEqual([other,['Ann']])
+})
+test('a sound waits for the animal that lost it, even when others look and sound the same',()=>{
+  const triplets=[{name:'Ann',size:15},{name:'Ann',size:125},{name:'Bea'}]
+  const sounds=(z:Zoo)=>z.pens[0].animals.map(a=>a.voice!==undefined)
+  for(const open of [true,false])for(const quiet of [0,1,2]){
+    const db=memory(),z=world(),slot=zooSaves(db)
+    for(const one of triplets)place(z,0,{...sketch(),...one,art:picture(1),voice:secret})
+    slot.save(z)
+    olderCopy(db,zoo=>{delete zoo.pens[0].animals[quiet].voice})
+    let news=0
+    const next=open?slot:zooSaves(db,{playing:()=>true,found:()=>news++}),mine=open?z:next.current()!
+    next.save(mine)
+    expect(sounds(mine)).toEqual([0,1,2].map(i=>i!==quiet))
+    expect([news,next.history().filter(r=>r.other)]).toEqual([0,[]])
+  }
+})
+test('a resting tab gives nobody a sound that was removed in an older copy',()=>{
+  for(const held of [true,false]){
+    const {db,z,slot}=heard(true)
+    place(z,1,{...sketch(),name:'Bea',art:picture(2)})
+    olderCopy(db,zoo=>{delete zoo.pens[0].animals[0].voice;zoo.meals=3})
+    if(held){const next=zooSaves(db);next.save(next.current()!)}
+    expect(JSON.stringify(slot.settled(z))).not.toContain(secret)
+    expect(slot.keep(z)).toBe(true)
+    expect(JSON.stringify(slot.history())).not.toContain(secret)
+    expect(slot.history().some(r=>names(r.zoo).includes('Bea'))).toBe(true)
+    expect(slot.kept(z)).toBe(true)
+    expect(zooSaves(db).current()&&onFile(db)).toContain(secret)
+  }
+})
+// Browsers count everything a site stores. `room` is how many characters fit.
+function short(room:number){
+  const db=memory(),all=new Set<string>()
+  return {db:()=>({...db(),setItem:(k:string,v:string)=>{
+    let used=k.length+v.length
+    for(const other of all)if(other!==k)used+=other.length+db().getItem(other)!.length
+    if(used>room)throw Error('full')
+    all.add(k);db().setItem(k,v)
+  }}),room:(n:number)=>{room=n}}
+}
+for(const room of [150000,300000])test(`a large drawing survives an older copy when ${room} characters fit`,()=>{
+  const {db}=short(room),z=world(),slot=zooSaves(db)
+  place(z,0,{...sketch(),name:'Ann',art:picture(1)});slot.checkpoint(z)
+  z.draft={name:'Half',art:picture(2).padEnd(90000,'A'),guide:false}
+  expect(slot.save(z)).toBe(true)
+  expect(slot.guarded()).toBe(true)
+  expect(zooSaves(db).current()).toEqual(upgrade(z))
+  olderCopy(db,zoo=>{delete zoo.draft;zoo.meals=4})
+  const next=zooSaves(db)
+  expect(next.current()).toEqual(upgrade(z))
+  expect(JSON.stringify(next.history())).not.toContain('AAAA')
+})
+test('a zoo with no room for a sure spare is saved, and the game can tell',()=>{
+  const {db,room}=short(95000),z=world(),slot=zooSaves(db)
+  place(z,0,{...sketch(),name:'Ann',art:picture(1).padEnd(60000,'A')});slot.checkpoint(z)
+  expect(slot.guarded()).toBe(false)
+  z.meals++
+  expect(slot.save(z)).toBe(true)
+  expect(zooSaves(db).current()).toEqual(upgrade(z))
+  room(400000)
+  expect(slot.save(z)).toBe(true)
+  expect(slot.guarded()).toBe(true)
+  // A game that opens on a zoo without any spare knows it too.
+  db().setItem(notesKey,'')
+  const next=zooSaves(db);next.current()
+  expect(next.guarded()).toBe(false)
+})
+test('a resting tab never takes the room of the spare zoo',()=>{
+  const {db,room}=short(1e9),z=world(),slot=zooSaves(db)
+  place(z,0,{...sketch(),name:'Ann',art:picture(1)});slot.checkpoint(z)
+  const resting=zooSaves(db),theirs=resting.current()!
+  z.draft={name:'Half',art:picture(2).padEnd(90000,'A'),guide:false};slot.save(z)
+  olderCopy(db,zoo=>{delete zoo.draft;zoo.meals=4})
+  place(theirs,1,{...sketch(),name:'Bea',art:picture(3).padEnd(50000,'A')})
+  room(110000)
+  expect(resting.keep(theirs)).toBe(false)
+  expect(zooSaves(db).current()).toEqual(upgrade(z))
+  room(300000)
+  expect(resting.keep(theirs)).toBe(true)
+  expect(zooSaves(db).current()).toEqual(upgrade(z))
 })
